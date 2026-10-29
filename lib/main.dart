@@ -13,7 +13,7 @@ class TeamAPlusApp extends StatelessWidget {
   const TeamAPlusApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: '팀에이플 TeamA+', debugShowCheckedModeBanner: false,
+    title: '팀에이쁠 TeamA+', debugShowCheckedModeBanner: false,
     theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: canvas,
       colorScheme: ColorScheme.fromSeed(seedColor: darkMint, primary: darkMint, surface: canvas),
       appBarTheme: const AppBarTheme(backgroundColor: canvas, foregroundColor: ink, centerTitle: false, elevation: 0),
