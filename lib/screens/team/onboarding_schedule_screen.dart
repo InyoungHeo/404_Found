@@ -25,8 +25,14 @@ class OnboardingScheduleScreen extends StatefulWidget {
 }
 
 class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
-  late Set<int> _cells = {...TempStore.myWeeklyCells.value};
+  late Map<int, String> _cells = {...TempStore.myWeeklyCells.value};
   late List<Event> _periods = [...TempStore.myPeriods.value];
+
+  /// 지금 칠할 종류: '수업', '알바', 또는 기타 일정 이름
+  String _brush = WeeklyScheduleGrid.kindClass;
+
+  /// 기타 일정 이름 (기타를 한 번 고르면 기억해 둔다)
+  String? _otherName;
 
   static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -82,6 +88,24 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
     );
   }
 
+  /// 기타를 누르면 이름 입력 창(07-1)을 띄우고, 확인하면 그 이름으로 칠한다.
+  Future<void> _pickOther() async {
+    final name = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true, // 키보드가 올라와도 창이 가려지지 않게
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+      ),
+      builder: (context) => _OtherNameSheet(initial: _otherName),
+    );
+    if (name == null || name.isEmpty || !mounted) return;
+    setState(() {
+      _otherName = name;
+      _brush = name;
+    });
+  }
+
   void _finish() {
     TempStore.myWeeklyCells.value = _cells;
     TempStore.myPeriods.value = _periods;
@@ -112,7 +136,10 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
                 const SizedBox(height: AppSpacing.gap),
                 Text('매주 반복 일정', style: AppTextStyles.heading16),
                 const SizedBox(height: AppSpacing.gap),
-                Text('칸을 드래그해서 일정을 칠해요', style: secondary),
+                Text(
+                  '아래에서 종류를 고르고 칸을 끌어서 칠해요\n칠한 칸에서 시작하면 지워져요',
+                  style: secondary,
+                ),
                 const SizedBox(height: AppSpacing.gap),
                 // 요일 머리글 (왼쪽 32는 시각 글자 칸)
                 Padding(
@@ -133,10 +160,39 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
                 const SizedBox(height: 6),
                 WeeklyScheduleGrid(
                   cells: _cells,
+                  brush: _brush,
                   onChanged: (cells) => setState(() => _cells = cells),
                 ),
                 const SizedBox(height: AppSpacing.gap),
-                const _Legend(),
+                // 칠할 종류 고르기 (수업 / 알바 / 기타)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '칠할 종류',
+                      style: AppTextStyles.caption13Medium.copyWith(color: AppColors.textSecondary),
+                    ),
+                    _BrushChip(
+                      label: WeeklyScheduleGrid.kindClass,
+                      selected: _brush == WeeklyScheduleGrid.kindClass,
+                      onTap: () => setState(() => _brush = WeeklyScheduleGrid.kindClass),
+                    ),
+                    _BrushChip(
+                      label: WeeklyScheduleGrid.kindJob,
+                      selected: _brush == WeeklyScheduleGrid.kindJob,
+                      onTap: () => setState(() => _brush = WeeklyScheduleGrid.kindJob),
+                    ),
+                    _BrushChip(
+                      label: _otherName == null ? '기타' : '기타: $_otherName',
+                      colorKey: '기타',
+                      selected: _brush != WeeklyScheduleGrid.kindClass &&
+                          _brush != WeeklyScheduleGrid.kindJob,
+                      onTap: _pickOther,
+                    ),
+                  ],
+                ),
                 const SizedBox(height: AppSpacing.gap),
                 const Divider(),
                 const SizedBox(height: AppSpacing.gap),
@@ -195,43 +251,151 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
   }
 }
 
-/// 범례: ■ 내 일정  □ 칠하는 중  칠한 칸을 누르면 지워져요
-class _Legend extends StatelessWidget {
-  const _Legend();
+/// 칠할 종류 버튼: 색 네모 + 이름. 고르면 남색 테두리 + 연한 배경.
+class _BrushChip extends StatelessWidget {
+  const _BrushChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.colorKey,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  /// 색을 정할 때 쓸 이름 (없으면 label). 기타는 이름이 달라도 같은 색.
+  final String? colorKey;
 
   @override
   Widget build(BuildContext context) {
-    final style = AppTextStyles.micro11.copyWith(color: AppColors.textSecondary);
-    Widget swatch({required bool filled}) => Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: filled ? AppColors.secondary : AppColors.tint,
-            borderRadius: BorderRadius.circular(3),
-            border: filled ? null : Border.all(color: AppColors.secondary),
-          ),
-        );
-
-    return Wrap(
-      spacing: 12,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          swatch(filled: true),
-          const SizedBox(width: 5),
-          Text('내 일정', style: style),
-        ]),
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          swatch(filled: false),
-          const SizedBox(width: 5),
-          Text('칠하는 중', style: style),
-        ]),
-        Text(
-          '칠한 칸을 누르면 지워져요',
-          style: AppTextStyles.micro11.copyWith(color: AppColors.textTertiary),
+    final (swatch, _) = WeeklyScheduleGrid.colorsFor(colorKey ?? label);
+    final radius = BorderRadius.circular(18);
+    return Material(
+      color: selected ? AppColors.tint : AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(
+          color: selected ? AppColors.primary : AppColors.borderStrong,
+          width: selected ? 1.5 : 1,
         ),
-      ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.only(left: 12, right: 14),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: swatch,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: selected
+                    ? AppTextStyles.caption12Strong
+                    : AppTextStyles.caption13Medium.copyWith(color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 07-1 기타 일정 이름 입력 창 (아래에서 올라옴)
+class _OtherNameSheet extends StatefulWidget {
+  const _OtherNameSheet({this.initial});
+
+  final String? initial;
+
+  @override
+  State<_OtherNameSheet> createState() => _OtherNameSheetState();
+}
+
+class _OtherNameSheetState extends State<_OtherNameSheet> {
+  late final _name = TextEditingController(text: widget.initial ?? '');
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final value = _name.text.trim();
+    if (value.isEmpty) {
+      setState(() => _error = '이름을 입력해 주세요');
+      return;
+    }
+    Navigator.pop(context, value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 키보드 높이만큼 아래 여백을 줘서 창이 키보드 위로 올라오게 한다.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 12, 20, 34 + keyboard),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.borderStrong,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('기타 일정 이름', style: AppTextStyles.title18),
+          const SizedBox(height: 4),
+          Text(
+            '이 이름으로 계속 칠해져요',
+            style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 16),
+          AppInput(
+            label: '이름',
+            hint: '예: 스터디, 동아리',
+            controller: _name,
+            errorText: _error,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            '이름은 나만 보여요. 팀원에게는 "내용 비공개"로 보여요.',
+            style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              AppButton(
+                label: '취소',
+                style: AppButtonStyle.tonal,
+                onPressed: () => Navigator.pop(context),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AppButton(label: '확인', onPressed: _confirm, expand: true),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

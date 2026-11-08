@@ -64,7 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 64, 24, 0),
                 children: [
-                  // 로고를 길게 누르면 공통 부품 견본(개발용)으로 간다.
+                  // "TeamA+" 글자를 길게 누르면 공통 부품 견본(개발용)으로 간다.
                   GestureDetector(
                     onLongPress: () => context.push(Routes.gallery),
                     child: const _Logo(),
@@ -127,7 +127,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-/// 남색 타일 속 + 로고, 앱 이름, 한 줄 소개
+/// 앱 이름, 한 줄 소개
 class _Logo extends StatelessWidget {
   const _Logo();
 
@@ -135,16 +135,6 @@ class _Logo extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: const Icon(Icons.add_rounded, size: 40, color: AppColors.textOnPrimary),
-        ),
-        const SizedBox(height: 12),
         Text('TeamA+', style: AppTextStyles.display28),
         const SizedBox(height: 12),
         Text(

@@ -19,8 +19,8 @@ class TempStore {
   /// 내 선호 역할 (06)
   static final ValueNotifier<List<String>> myRoles = ValueNotifier(const []);
 
-  /// 매주 반복 일정으로 칠한 칸 (07) — WeeklyScheduleGrid의 칸 번호
-  static final ValueNotifier<Set<int>> myWeeklyCells = ValueNotifier(const {});
+  /// 매주 반복 일정으로 칠한 칸 (07) — {칸 번호: 일정 이름(수업·알바·기타 이름)}
+  static final ValueNotifier<Map<int, String>> myWeeklyCells = ValueNotifier(const {});
 
   /// 시험기간 · 특정 날짜 일정 (07)
   static final ValueNotifier<List<Event>> myPeriods = ValueNotifier(const []);

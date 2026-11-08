@@ -8,30 +8,46 @@ import '../theme/app_text_styles.dart';
 /// 매주 반복 일정 시간표 (온보딩 07, 마이페이지 25).
 ///
 /// - 가로: 월~일 7칸, 세로: 9시~20시 (한 칸 = 1시간)
-/// - 빈 칸에서 손가락을 대고 끌면 네모 범위를 칠한다. (끄는 동안은 점선 미리보기)
-/// - 칠한 칸에서 시작하면 그 범위를 지운다.
+/// - 빈 칸에서 손가락을 대고 끌면 네모 범위를 지금 고른 종류(brush)로 칠한다.
+/// - 이미 칠한 칸에서 시작해서 끌면 그 범위를 지운다.
 /// - 한 번 누르면 그 칸 하나만 칠하거나 지운다.
 ///
-/// 칠한 칸은 "요일 × 24 + 시" 숫자로 저장한다. (예: 화요일(1) 10시 → 1×24+10 = 34)
+/// 칠한 칸은 {칸 번호: 일정 이름}으로 저장한다.
+/// 칸 번호 = 요일 × 24 + 시 (예: 화요일(1) 10시 → 1×24+10 = 34)
+/// 일정 이름은 '수업', '알바', 또는 기타 일정의 직접 입력 이름(예: '스터디')이다.
+///
 /// 사용 예:
 /// ```dart
-/// WeeklyScheduleGrid(cells: _cells, onChanged: (c) => setState(() => _cells = c))
+/// WeeklyScheduleGrid(
+///   cells: _cells,
+///   brush: '수업',
+///   onChanged: (c) => setState(() => _cells = c),
+/// )
 /// ```
 class WeeklyScheduleGrid extends StatefulWidget {
   const WeeklyScheduleGrid({
     super.key,
     required this.cells,
+    this.brush = WeeklyScheduleGrid.kindClass,
     this.onChanged,
     this.startHour = 9,
     this.endHour = 21,
     this.rowHeight = 26,
+    this.showLabels = true,
   });
 
-  /// 칠한 칸 목록
-  final Set<int> cells;
+  /// 종류 이름
+  static const kindClass = '수업';
+  static const kindJob = '알바';
 
-  /// 칸이 바뀌면 새 목록을 알려준다 (null이면 보기 전용)
-  final ValueChanged<Set<int>>? onChanged;
+  /// 칠한 칸 {칸 번호: 일정 이름}
+  final Map<int, String> cells;
+
+  /// 지금 칠할 일정 이름
+  final String brush;
+
+  /// 칸이 바뀌면 새 값을 알려준다 (null이면 보기 전용)
+  final ValueChanged<Map<int, String>>? onChanged;
 
   /// 첫 줄 시각 (9 → 9시)
   final int startHour;
@@ -42,8 +58,19 @@ class WeeklyScheduleGrid extends StatefulWidget {
   /// 한 시간 줄 높이
   final double rowHeight;
 
+  /// 덩어리 안에 이름을 쓸지 (작은 카드에서는 false)
+  final bool showLabels;
+
   /// 칸 번호 만들기 (day: 0=월 … 6=일)
   static int cellKey(int day, int hour) => day * 24 + hour;
+
+  /// 일정 이름에 따른 색 (배경, 글자)
+  /// 수업 = 진청, 알바 = 연파랑, 그 밖(기타) = 연한 남색
+  static (Color, Color) colorsFor(String label) => switch (label) {
+        WeeklyScheduleGrid.kindClass => (AppColors.secondary, AppColors.textOnPrimary),
+        WeeklyScheduleGrid.kindJob => (AppColors.plus, AppColors.textPrimary),
+        _ => (AppColors.surface, AppColors.secondary),
+      };
 
   @override
   State<WeeklyScheduleGrid> createState() => _WeeklyScheduleGridState();
@@ -68,13 +95,15 @@ class _WeeklyScheduleGridState extends State<WeeklyScheduleGrid> {
     return (day: day, hour: widget.startHour + row);
   }
 
-  /// 끄는 범위 안의 모든 칸
+  /// 끄는 범위 안의 모든 칸 번호
   Set<int> _dragCells() {
     final a = _dragStart, b = _dragNow;
     if (a == null || b == null) return {};
     final result = <int>{};
-    for (var d = a.day < b.day ? a.day : b.day; d <= (a.day > b.day ? a.day : b.day); d++) {
-      for (var h = a.hour < b.hour ? a.hour : b.hour; h <= (a.hour > b.hour ? a.hour : b.hour); h++) {
+    final d1 = a.day < b.day ? a.day : b.day, d2 = a.day > b.day ? a.day : b.day;
+    final h1 = a.hour < b.hour ? a.hour : b.hour, h2 = a.hour > b.hour ? a.hour : b.hour;
+    for (var d = d1; d <= d2; d++) {
+      for (var h = h1; h <= h2; h++) {
         result.add(WeeklyScheduleGrid.cellKey(d, h));
       }
     }
@@ -87,7 +116,7 @@ class _WeeklyScheduleGridState extends State<WeeklyScheduleGrid> {
     setState(() {
       _dragStart = cell;
       _dragNow = cell;
-      _erasing = widget.cells.contains(WeeklyScheduleGrid.cellKey(cell.day, cell.hour));
+      _erasing = widget.cells.containsKey(WeeklyScheduleGrid.cellKey(cell.day, cell.hour));
     });
   }
 
@@ -102,10 +131,12 @@ class _WeeklyScheduleGridState extends State<WeeklyScheduleGrid> {
     if (_dragStart == null) return;
     final range = _dragCells();
     final next = {...widget.cells};
-    if (_erasing) {
-      next.removeAll(range);
-    } else {
-      next.addAll(range);
+    for (final key in range) {
+      if (_erasing) {
+        next.remove(key);
+      } else {
+        next[key] = widget.brush;
+      }
     }
     setState(() {
       _dragStart = null;
@@ -121,6 +152,7 @@ class _WeeklyScheduleGridState extends State<WeeklyScheduleGrid> {
       builder: (context, constraints) {
         final colWidth = (constraints.maxWidth - _labelWidth) / _days;
         final preview = _dragCells();
+        final (previewBg, _) = WeeklyScheduleGrid.colorsFor(widget.brush);
 
         final grid = Container(
           height: height,
@@ -155,21 +187,16 @@ class _WeeklyScheduleGridState extends State<WeeklyScheduleGrid> {
                     style: AppTextStyles.micro11.copyWith(color: AppColors.textTertiary),
                   ),
                 ),
-              // 칠한 일정 (요일마다 이어진 시간을 한 덩어리로)
+              // 칠한 일정 (요일마다 이어진 같은 이름을 한 덩어리로)
               for (final block in _blocks(widget.cells))
                 Positioned(
                   left: _labelWidth + block.day * colWidth + 2,
                   top: (block.from - widget.startHour) * widget.rowHeight + 1,
                   width: colWidth - 4,
                   height: (block.to - block.from + 1) * widget.rowHeight - 2,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.secondary,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
+                  child: _Block(label: block.label, showLabel: widget.showLabels),
                 ),
-              // 끄는 중인 범위 미리보기
+              // 끄는 중인 범위 미리보기 (칠하기: 연한 고른 색, 지우기: 흰색)
               for (final key in preview)
                 Positioned(
                   left: _labelWidth + (key ~/ 24) * colWidth + 2,
@@ -178,7 +205,9 @@ class _WeeklyScheduleGridState extends State<WeeklyScheduleGrid> {
                   height: widget.rowHeight - 2,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: _erasing ? AppColors.white : AppColors.tint,
+                      color: _erasing
+                          ? AppColors.white
+                          : previewBg.withValues(alpha: 0.35),
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: AppColors.secondary),
                     ),
@@ -211,22 +240,55 @@ class _WeeklyScheduleGridState extends State<WeeklyScheduleGrid> {
     );
   }
 
-  /// 칠한 칸을 요일별로 이어진 시간 덩어리로 묶는다.
-  /// 예: 화요일 10시, 11시 → (화, 10~11) 한 덩어리
-  List<({int day, int from, int to})> _blocks(Set<int> cells) {
-    final blocks = <({int day, int from, int to})>[];
+  /// 칠한 칸을 요일별로 "이어진 시간 + 같은 이름" 덩어리로 묶는다.
+  /// 예: 화요일 10시 수업, 11시 수업 → (화, 10~11, 수업) 한 덩어리
+  List<({int day, int from, int to, String label})> _blocks(Map<int, String> cells) {
+    final blocks = <({int day, int from, int to, String label})>[];
     for (var d = 0; d < _days; d++) {
       int? from;
+      String? label;
       for (var h = widget.startHour; h <= widget.endHour; h++) {
-        final filled = h < widget.endHour && cells.contains(WeeklyScheduleGrid.cellKey(d, h));
-        if (filled && from == null) from = h;
-        if (!filled && from != null) {
-          blocks.add((day: d, from: from, to: h - 1));
+        final current =
+            h < widget.endHour ? cells[WeeklyScheduleGrid.cellKey(d, h)] : null;
+        // 덩어리가 끝나는 경우: 빈 칸이 나오거나 이름이 바뀔 때
+        if (from != null && current != label) {
+          blocks.add((day: d, from: from, to: h - 1, label: label!));
           from = null;
+          label = null;
+        }
+        if (current != null && from == null) {
+          from = h;
+          label = current;
         }
       }
     }
     return blocks;
+  }
+}
+
+/// 칠한 덩어리 하나 (종류별 색 + 이름)
+class _Block extends StatelessWidget {
+  const _Block({required this.label, required this.showLabel});
+
+  final String label;
+  final bool showLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = WeeklyScheduleGrid.colorsFor(label);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      alignment: Alignment.topLeft,
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+      child: showLabel
+          ? Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.clip,
+              style: AppTextStyles.micro11.copyWith(color: fg),
+            )
+          : null,
+    );
   }
 }
 

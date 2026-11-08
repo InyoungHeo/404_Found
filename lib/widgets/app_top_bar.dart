@@ -124,10 +124,19 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
                         ? null
                         : TextButton(
                             onPressed: onAction,
-                            child: Text(
-                              actionText!,
-                              style: AppTextStyles.caption13Medium
-                                  .copyWith(color: AppColors.secondary),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            // 글자가 길어도 두 줄로 쪼개지지 않고 한 줄에 맞춰 줄어든다.
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                actionText!,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: AppTextStyles.caption13Medium
+                                    .copyWith(color: AppColors.secondary),
+                              ),
                             ),
                           ),
                   ),
