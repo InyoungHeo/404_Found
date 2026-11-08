@@ -103,9 +103,9 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               children: [
-                // 왼쪽·오른쪽 칸 폭을 같게(72) 해서 제목이 정확히 가운데 오게 한다.
+                // 왼쪽·오른쪽 칸 폭을 같게(96) 해서 제목이 정확히 가운데 오게 한다.
                 SizedBox(
-                  width: 72,
+                  width: 96,
                   child: Align(alignment: Alignment.centerLeft, child: leading),
                 ),
                 Expanded(
@@ -117,7 +117,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
                   ),
                 ),
                 SizedBox(
-                  width: 72,
+                  width: 96,
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: actionText == null

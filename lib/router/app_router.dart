@@ -48,7 +48,12 @@ final appRouter = GoRouter(
     GoRoute(path: Routes.signup, builder: (context, state) => const SignupScreen()),
     GoRoute(path: Routes.teams, builder: (context, state) => const TeamListScreen()),
     GoRoute(path: Routes.teamCreate, builder: (context, state) => const TeamCreateScreen()),
-    GoRoute(path: Routes.teamJoin, builder: (context, state) => const TeamJoinScreen()),
+    GoRoute(
+      path: Routes.teamJoin,
+      // 주소 뒤 ?code=A7K2Q9 로 받은 초대 코드를 화면에 넘긴다.
+      builder: (context, state) =>
+          TeamJoinScreen(code: state.uri.queryParameters['code']),
+    ),
     GoRoute(
       path: Routes.onboardingRoles,
       builder: (context, state) => const OnboardingRolesScreen(),

@@ -14,6 +14,7 @@ class Routes {
   static const teams = '/teams'; // 03 팀 목록 홈 (03-1: 팀이 있을 때 상태)
   static const teamCreate = '/teams/new'; // 04 팀 만들기
   static const teamJoin = '/teams/join'; // 05 초대 코드로 참여
+  static String teamJoinWithCode(String code) => '/teams/join?code=$code'; // 05 (코드 포함)
   static const onboardingRoles = '/onboarding/roles'; // 06 온보딩 · 선호 역할
   static const onboardingSchedule = '/onboarding/schedule'; // 07 온보딩 · 내 일정
 
