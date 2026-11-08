@@ -1,0 +1,73 @@
+import 'model_utils.dart';
+
+/// 알림 종류 (알림 화면 26의 아이콘이 종류별로 다르다)
+enum NotificationType {
+  /// 마감 리마인드 (D-3 · D-1 · 당일)
+  deadline,
+
+  /// 마감 지남
+  overdue,
+
+  /// 담당자·마감 변경, AI 제안 승인
+  change,
+
+  /// 피드백 · 수정 요청
+  feedback,
+
+  /// AI 평가 완료
+  evaluation,
+
+  /// 평가 기준 변경
+  criteria,
+}
+
+/// 알림 (Firestore: users/{uid}/notifications/{id})
+class AppNotification {
+  const AppNotification({
+    required this.id,
+    required this.type,
+    required this.title,
+    this.body = '',
+    this.link,
+    this.read = false,
+    this.createdAt,
+  });
+
+  final String id;
+  final NotificationType type;
+
+  /// 예: [자료 조사 정리] 오늘 마감이에요
+  final String title;
+
+  /// 예: 마감 · 오늘 09:00 · 당일 알림
+  final String body;
+
+  /// 눌렀을 때 갈 화면 주소 (Routes 값)
+  final String? link;
+
+  /// 읽었는지
+  final bool read;
+
+  final DateTime? createdAt;
+
+  factory AppNotification.fromMap(String id, Map<String, dynamic> map) {
+    return AppNotification(
+      id: id,
+      type: readEnum(NotificationType.values, map['type'], NotificationType.change),
+      title: map['title'] as String? ?? '',
+      body: map['body'] as String? ?? '',
+      link: map['link'] as String?,
+      read: map['read'] as bool? ?? false,
+      createdAt: readDate(map['createdAt']),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'type': type.name,
+        'title': title,
+        'body': body,
+        'link': link,
+        'read': read,
+        'createdAt': createdAt,
+      };
+}
