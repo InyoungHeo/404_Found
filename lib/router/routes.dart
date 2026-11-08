@@ -1,0 +1,57 @@
+/// 화면 주소 모음.
+///
+/// 화면을 옮길 때 주소 글자를 직접 쓰지 말고 여기 값을 쓴다.
+/// 예: `context.push(Routes.taskDetail(task.id))`, `context.go(Routes.home)`
+///
+/// 괄호 안 숫자는 피그마 화면 번호다.
+class Routes {
+  Routes._();
+
+  // ── 1. 시작하기 · 팀 참여 ──
+  static const splash = '/'; // 00 스플래시
+  static const login = '/login'; // 01 로그인
+  static const signup = '/signup'; // 02 회원가입
+  static const teams = '/teams'; // 03 팀 목록 홈 (03-1: 팀이 있을 때 상태)
+  static const teamCreate = '/teams/new'; // 04 팀 만들기
+  static const teamJoin = '/teams/join'; // 05 초대 코드로 참여
+  static const onboardingRoles = '/onboarding/roles'; // 06 온보딩 · 선호 역할
+  static const onboardingSchedule = '/onboarding/schedule'; // 07 온보딩 · 내 일정
+
+  // ── 하단 탭 5개 ──
+  static const home = '/home'; // 08 팀 홈 (탭: 홈)
+  static const tasks = '/tasks'; // 09 업무 목록 (탭: 업무)
+  static const ai = '/ai'; // 23 AI 도우미 (탭: AI)
+  static const schedule = '/schedule'; // 20 일정 (탭: 일정)
+  static const metrics = '/metrics'; // 16 나의 평가 지표 (탭: 지표)
+
+  // ── 2. 업무 · 과제 평가 ──
+  static const taskNew = '/tasks/new'; // 10 새 업무
+  static String taskDetail(String taskId) => '/tasks/$taskId'; // 11 업무 상세
+  static String taskEdit(String taskId) => '/tasks/$taskId/edit'; // 10 업무 수정
+  static String submission(String taskId) => '/tasks/$taskId/submission'; // 12 과제물
+  static String criteria(String taskId) => '/tasks/$taskId/criteria'; // 13 평가 기준
+  static String evaluate(String taskId) => '/tasks/$taskId/evaluate'; // 14 AI 평가 중
+  static String evaluationResult(String taskId) => '/tasks/$taskId/result'; // 15 AI 평가 결과
+
+  // ── 3. 평가지표 (지표 탭 안) ──
+  static const deadlineRate = '/metrics/deadline'; // 17 팀원별 마감 준수율
+  static const aiScores = '/metrics/ai-scores'; // 18 팀원별 AI 평가 점수
+  static const overallScore = '/metrics/overall'; // 19 팀원별 종합 점수
+
+  // ── 4. 일정 · AI ──
+  static const eventNew = '/schedule/new'; // 22 일정 추가
+  static String eventDetail(String eventId) => '/schedule/$eventId'; // 21 일정 상세
+  static String eventEdit(String eventId) => '/schedule/$eventId/edit'; // 22 일정 수정
+  static const aiSuggestion = '/ai/suggestion'; // 24 AI 제안 승인
+
+  // ── 5. 기타 ──
+  static const profile = '/profile'; // 25 마이페이지
+  static const memberRoles = '/profile/members'; // 25-1 팀원 선호 역할
+  static const notifications = '/notifications'; // 26 알림
+
+  // ── 개발 확인용 ──
+  static const gallery = '/dev/gallery'; // 공통 부품 견본
+
+  /// 실제 데이터가 붙기 전, 빈 화면끼리 이동할 때 쓰는 예시 id
+  static const sampleId = 'sample';
+}

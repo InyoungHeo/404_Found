@@ -1,0 +1,142 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_colors.dart';
+import '../theme/app_text_styles.dart';
+
+/// 화면 맨 위 제목 줄 (피그마 App Bar 컴포넌트, 높이 52).
+///
+/// 왼쪽은 세 가지 중 하나:
+/// - 뒤로가기 화살표 (기본)
+/// - 글자 버튼 (예: "취소")
+/// - 없음
+///
+/// 사용 예:
+/// ```dart
+/// Scaffold(
+///   appBar: AppTopBar(title: '업무 상세', actionText: '수정', onAction: _edit),
+///   body: ...,
+/// )
+/// AppTopBar.cancel(title: '새 업무', onCancel: () => context.pop())
+/// ```
+class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
+  /// 왼쪽에 뒤로가기 화살표가 있는 제목 줄
+  const AppTopBar({
+    super.key,
+    this.title,
+    this.actionText,
+    this.onAction,
+    this.onBack,
+    this.showBack = true,
+    this.backgroundColor = AppColors.background,
+  }) : leadingText = null;
+
+  /// 왼쪽에 "취소" 같은 글자 버튼이 있는 제목 줄
+  const AppTopBar.cancel({
+    super.key,
+    this.title,
+    this.actionText,
+    this.onAction,
+    VoidCallback? onCancel,
+    String cancelText = '취소',
+    this.backgroundColor = AppColors.background,
+  })  : leadingText = cancelText,
+        onBack = onCancel,
+        showBack = true;
+
+  /// 가운데 제목 (없으면 null)
+  final String? title;
+
+  /// 오른쪽 글자 버튼 (예: "수정", "모두 읽음")
+  final String? actionText;
+  final VoidCallback? onAction;
+
+  /// 왼쪽 버튼을 눌렀을 때 할 일. null이면 이전 화면으로 돌아간다.
+  final VoidCallback? onBack;
+
+  /// false면 왼쪽 버튼을 숨긴다 (하단 탭 첫 화면 등)
+  final bool showBack;
+
+  /// 왼쪽 글자 버튼 글자 (null이면 화살표)
+  final String? leadingText;
+
+  final Color backgroundColor;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(52);
+
+  @override
+  Widget build(BuildContext context) {
+    // 왼쪽 버튼을 눌렀을 때: 따로 정한 일이 없으면 이전 화면으로
+    void handleBack() {
+      if (onBack != null) {
+        onBack!();
+      } else {
+        Navigator.of(context).maybePop();
+      }
+    }
+
+    Widget? leading;
+    if (showBack) {
+      leading = leadingText == null
+          ? IconButton(
+              onPressed: handleBack,
+              icon: const Icon(Icons.chevron_left_rounded, size: 28),
+              color: AppColors.textPrimary,
+              tooltip: '뒤로',
+            )
+          : TextButton(
+              onPressed: handleBack,
+              child: Text(
+                leadingText!,
+                style: AppTextStyles.body14Medium.copyWith(color: AppColors.textSecondary),
+              ),
+            );
+    }
+
+    return Material(
+      color: backgroundColor,
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: 52,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                // 왼쪽·오른쪽 칸 폭을 같게(72) 해서 제목이 정확히 가운데 오게 한다.
+                SizedBox(
+                  width: 72,
+                  child: Align(alignment: Alignment.centerLeft, child: leading),
+                ),
+                Expanded(
+                  child: Text(
+                    title ?? '',
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.heading16,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                SizedBox(
+                  width: 72,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: actionText == null
+                        ? null
+                        : TextButton(
+                            onPressed: onAction,
+                            child: Text(
+                              actionText!,
+                              style: AppTextStyles.caption13Medium
+                                  .copyWith(color: AppColors.secondary),
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

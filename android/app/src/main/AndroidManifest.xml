@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 인터넷 사용 권한: 글꼴(Noto Sans KR) 내려받기, 이후 Firebase 연결에 필요 -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="team_a_plus"
+        android:label="팀에이쁠"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
