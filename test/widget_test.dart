@@ -1,30 +1,14 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:teamaplus/theme/app_colors.dart';
 
-import 'package:team_a_plus/main.dart';
-
+/// 기본 테스트.
+///
+/// 화면을 띄우는 테스트는 글꼴을 인터넷에서 받아야 해서 여기서는 하지 않는다.
+/// 계산 로직(마감 준수율, 점수 등)을 만들면 그 테스트를 이 폴더에 추가한다.
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('피그마 색 값이 그대로 들어 있다', () {
+    expect(AppColors.primary.toARGB32(), 0xFF0D1B3E);
+    expect(AppColors.alert.toARGB32(), 0xFFB4432B);
+    expect(AppColors.members.length, 3);
   });
 }
