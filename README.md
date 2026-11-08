@@ -31,3 +31,93 @@
 
 ### 5. 보안 규칙
 - API 키, 비밀번호, 개인정보를 GitHub에 올리지 않는다.
+
+---
+
+## 앱 실행하기
+
+> 테스트 기기: **Medium Phone API 37** 에뮬레이터 (Pixel 7 에뮬레이터는 화면이 검게 나오는 문제가 있었음)
+
+```
+git checkout feature/setup   # 작업할 브랜치로 이동
+git pull                     # 최신 코드 받기
+flutter pub get              # 라이브러리 받기
+flutter analyze              # 오류 검사 → "No issues found!"면 통과
+flutter test                 # 계산 규칙 테스트
+flutter run                  # 에뮬레이터에서 실행
+```
+
+- 패키지 이름: `com.team404found.teamaplus`
+- 앱을 켜면 00 스플래시 → 01 로그인 순서로 나온다.
+- 로그인 화면의 **"공통 부품 견본 (개발용)"** 버튼을 누르면 공통 부품을 한눈에 볼 수 있다.
+
+## 폴더 구조
+
+```
+lib/
+  main.dart            앱 시작점
+  app.dart             테마 + 화면 지도 연결
+  theme/               색·글자·간격 (피그마 Design System과 1:1)
+    app_colors.dart      색 16개
+    app_text_styles.dart 글자 스타일 11개 (Noto Sans KR)
+    app_spacing.dart     여백·모서리·그림자
+    app_theme.dart       Flutter 기본 위젯용 테마
+  widgets/             공통 부품 (widgets.dart 하나만 import 하면 됨)
+  router/
+    routes.dart          화면 주소 모음
+    app_router.dart      화면 지도 (어떤 주소에 어떤 화면)
+    main_shell.dart      하단 탭 틀
+  models/              데이터 모델 (Firestore 구조 초안)
+  screens/             화면 (기능별 폴더)
+    common/              임시 빈 화면 틀 (PlaceholderScreen)
+    start/ team/ task/ submission/ evaluation/ metrics/ schedule/ ai/ etc/
+    dev/                 공통 부품 견본 (개발 확인용)
+test/                  계산 규칙 테스트
+```
+
+## 코드 작성 규칙
+
+1. **색·글자는 직접 쓰지 않는다.** `Color(0xFF...)`, `TextStyle(fontSize: ...)` 대신
+   `AppColors.primary`, `AppTextStyles.body14`를 쓴다. 디자인이 바뀌면 theme 폴더만 고치면 된다.
+2. **공통 부품을 먼저 찾아 쓴다.** 버튼은 `AppButton`, 카드는 `AppCard`, 제목 줄은 `AppTopBar` 등.
+   `import '../../widgets/widgets.dart';` 한 줄이면 모두 쓸 수 있다. 각 파일 맨 위에 사용 예가 있다.
+3. **화면 이동은 주소로 한다.** `context.push(Routes.taskDetail(id))`(위에 쌓기),
+   `context.go(Routes.home)`(바꾸기), `context.pop()`(뒤로).
+4. **화면 파일 맨 위 주석에 피그마 번호를 적는다.**
+5. 코드에는 한국어 주석을 단다.
+
+## 화면 번호 ↔ 파일
+
+지금 화면들은 **빈 화면(PlaceholderScreen)** 이다. 맡은 화면 파일을 열어 피그마 같은 번호 화면을 보고 내용을 채운다.
+피그마 화면 33개 중 상태 화면(03-1, 12-1, 12-2)은 같은 파일에서 처리하고, 예시 시안(10-A, 13-A)은 만들지 않는다.
+
+| 번호 | 화면 | 파일 | 주소 |
+|---|---|---|---|
+| 00 | 스플래시 | `screens/start/splash_screen.dart` | `/` |
+| 01 | 로그인 | `screens/start/login_screen.dart` | `/login` |
+| 02 | 회원가입 | `screens/start/signup_screen.dart` | `/signup` |
+| 03 | 팀 목록 홈 (03-1 포함) | `screens/team/team_list_screen.dart` | `/teams` |
+| 04 | 팀 만들기 | `screens/team/team_create_screen.dart` | `/teams/new` |
+| 05 | 초대 코드로 참여 | `screens/team/team_join_screen.dart` | `/teams/join` |
+| 06 | 온보딩 · 선호 역할 | `screens/team/onboarding_roles_screen.dart` | `/onboarding/roles` |
+| 07 | 온보딩 · 내 일정 | `screens/team/onboarding_schedule_screen.dart` | `/onboarding/schedule` |
+| 08 | 팀 홈 (탭) | `screens/team/team_home_screen.dart` | `/home` |
+| 09 | 업무 (탭) | `screens/task/task_list_screen.dart` | `/tasks` |
+| 10 | 새 업무 · 수정 | `screens/task/task_form_screen.dart` | `/tasks/new`, `/tasks/:id/edit` |
+| 11 | 업무 상세 | `screens/task/task_detail_screen.dart` | `/tasks/:id` |
+| 12 | 과제물 (12-1, 12-2 포함) | `screens/submission/submission_screen.dart` | `/tasks/:id/submission` |
+| 13 | 평가 기준 설정 | `screens/evaluation/criteria_screen.dart` | `/tasks/:id/criteria` |
+| 14 | AI 평가 중 | `screens/evaluation/evaluation_progress_screen.dart` | `/tasks/:id/evaluate` |
+| 15 | AI 평가 결과 | `screens/evaluation/evaluation_result_screen.dart` | `/tasks/:id/result` |
+| 16 | 나의 평가 지표 (탭) | `screens/metrics/my_metrics_screen.dart` | `/metrics` |
+| 17 | 팀원별 마감 준수율 | `screens/metrics/deadline_rate_screen.dart` | `/metrics/deadline` |
+| 18 | 팀원별 AI 평가 점수 | `screens/metrics/ai_score_screen.dart` | `/metrics/ai-scores` |
+| 19 | 팀원별 종합 점수 | `screens/metrics/overall_score_screen.dart` | `/metrics/overall` |
+| 20 | 일정 (탭) | `screens/schedule/calendar_screen.dart` | `/schedule` |
+| 21 | 일정 상세 | `screens/schedule/event_detail_screen.dart` | `/schedule/:id` |
+| 22 | 일정 추가 · 수정 | `screens/schedule/event_form_screen.dart` | `/schedule/new`, `/schedule/:id/edit` |
+| 23 | AI 도우미 (탭) | `screens/ai/ai_assistant_screen.dart` | `/ai` |
+| 24 | AI 제안 승인 | `screens/ai/ai_suggestion_screen.dart` | `/ai/suggestion` |
+| 25 | 마이페이지 | `screens/etc/profile_screen.dart` | `/profile` |
+| 25-1 | 팀원 선호 역할 | `screens/etc/member_roles_screen.dart` | `/profile/members` |
+| 26 | 알림 | `screens/etc/notifications_screen.dart` | `/notifications` |
