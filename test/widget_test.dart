@@ -62,7 +62,7 @@ void main() {
   });
 
   test('AI 평가 총점은 코드가 계산한다 (피그마 15번 예시 = 78점)', () {
-    const evaluation = Evaluation(
+    const evaluation = AiEvaluation(
       id: 'e1',
       submissionVersion: 2,
       criteriaVersion: 2,

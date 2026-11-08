@@ -145,8 +145,9 @@ class EvaluationItem {
 ///
 /// AI 평가 결과(15), 팀원별 AI 평가 점수(18), 종합 점수(19)에서 쓴다.
 /// 총점은 AI가 아니라 코드가 계산한다 (항목 점수 ÷ 10 × 비중의 합).
-class Evaluation {
-  const Evaluation({
+/// ※ 이름을 Evaluation으로 하면 flutter_test의 같은 이름과 겹쳐서 AiEvaluation으로 했다.
+class AiEvaluation {
+  const AiEvaluation({
     required this.id,
     required this.submissionVersion,
     required this.criteriaVersion,
@@ -176,9 +177,9 @@ class Evaluation {
     return total.round();
   }
 
-  factory Evaluation.fromMap(String id, Map<String, dynamic> map) {
+  factory AiEvaluation.fromMap(String id, Map<String, dynamic> map) {
     final rawItems = map['items'];
-    return Evaluation(
+    return AiEvaluation(
       id: id,
       submissionVersion: readInt(map['submissionVersion'], 1),
       criteriaVersion: readInt(map['criteriaVersion'], 1),
