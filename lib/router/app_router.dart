@@ -1,0 +1,170 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../screens/ai/ai_assistant_screen.dart';
+import '../screens/ai/ai_suggestion_screen.dart';
+import '../screens/dev/component_gallery_screen.dart';
+import '../screens/etc/member_roles_screen.dart';
+import '../screens/etc/notifications_screen.dart';
+import '../screens/etc/profile_screen.dart';
+import '../screens/evaluation/criteria_screen.dart';
+import '../screens/evaluation/evaluation_progress_screen.dart';
+import '../screens/evaluation/evaluation_result_screen.dart';
+import '../screens/metrics/ai_score_screen.dart';
+import '../screens/metrics/deadline_rate_screen.dart';
+import '../screens/metrics/my_metrics_screen.dart';
+import '../screens/metrics/overall_score_screen.dart';
+import '../screens/schedule/calendar_screen.dart';
+import '../screens/schedule/event_detail_screen.dart';
+import '../screens/schedule/event_form_screen.dart';
+import '../screens/start/login_screen.dart';
+import '../screens/start/signup_screen.dart';
+import '../screens/start/splash_screen.dart';
+import '../screens/submission/submission_screen.dart';
+import '../screens/task/task_detail_screen.dart';
+import '../screens/task/task_form_screen.dart';
+import '../screens/task/task_list_screen.dart';
+import '../screens/team/onboarding_roles_screen.dart';
+import '../screens/team/onboarding_schedule_screen.dart';
+import '../screens/team/team_create_screen.dart';
+import '../screens/team/team_home_screen.dart';
+import '../screens/team/team_join_screen.dart';
+import '../screens/team/team_list_screen.dart';
+import 'main_shell.dart';
+import 'routes.dart';
+
+/// 앱 전체 화면 지도.
+///
+/// - 하단 탭이 있는 화면(08 홈, 09 업무, 23 AI, 20 일정, 16~19 지표)은 MainShell 안에 있다.
+/// - 나머지 화면은 하단 탭 없이 전체 화면으로 열린다.
+///
+/// 새 화면을 추가하려면: routes.dart에 주소 추가 → 아래 목록에 GoRoute 추가.
+final appRouter = GoRouter(
+  initialLocation: Routes.splash,
+  routes: [
+    // ── 1. 시작하기 · 팀 참여 ──
+    GoRoute(path: Routes.splash, builder: (context, state) => const SplashScreen()),
+    GoRoute(path: Routes.login, builder: (context, state) => const LoginScreen()),
+    GoRoute(path: Routes.signup, builder: (context, state) => const SignupScreen()),
+    GoRoute(path: Routes.teams, builder: (context, state) => const TeamListScreen()),
+    GoRoute(path: Routes.teamCreate, builder: (context, state) => const TeamCreateScreen()),
+    GoRoute(path: Routes.teamJoin, builder: (context, state) => const TeamJoinScreen()),
+    GoRoute(
+      path: Routes.onboardingRoles,
+      builder: (context, state) => const OnboardingRolesScreen(),
+    ),
+    GoRoute(
+      path: Routes.onboardingSchedule,
+      builder: (context, state) => const OnboardingScheduleScreen(),
+    ),
+
+    // ── 하단 탭 5개 ──
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) =>
+          MainShell(navigationShell: navigationShell),
+      branches: [
+        // 0. 홈
+        StatefulShellBranch(routes: [
+          GoRoute(path: Routes.home, builder: (context, state) => const TeamHomeScreen()),
+        ]),
+        // 1. 업무
+        StatefulShellBranch(routes: [
+          GoRoute(path: Routes.tasks, builder: (context, state) => const TaskListScreen()),
+        ]),
+        // 2. AI
+        StatefulShellBranch(routes: [
+          GoRoute(path: Routes.ai, builder: (context, state) => const AiAssistantScreen()),
+        ]),
+        // 3. 일정
+        StatefulShellBranch(routes: [
+          GoRoute(path: Routes.schedule, builder: (context, state) => const CalendarScreen()),
+        ]),
+        // 4. 지표 (17~19는 지표 탭 안에서 열려 하단 탭이 그대로 보인다)
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: Routes.metrics,
+            builder: (context, state) => const MyMetricsScreen(),
+            routes: [
+              GoRoute(path: 'deadline', builder: (context, state) => const DeadlineRateScreen()),
+              GoRoute(path: 'ai-scores', builder: (context, state) => const AiScoreScreen()),
+              GoRoute(path: 'overall', builder: (context, state) => const OverallScoreScreen()),
+            ],
+          ),
+        ]),
+      ],
+    ),
+
+    // ── 2. 업무 · 과제 평가 (하단 탭 없이 전체 화면) ──
+    // 주의: 'new'가 ':taskId'보다 먼저 있어야 '/tasks/new'가 새 업무 화면으로 간다.
+    GoRoute(path: Routes.taskNew, builder: (context, state) => const TaskFormScreen()),
+    GoRoute(
+      path: '/tasks/:taskId',
+      builder: (context, state) => TaskDetailScreen(taskId: _id(state, 'taskId')),
+      routes: [
+        GoRoute(
+          path: 'edit',
+          builder: (context, state) => TaskFormScreen(taskId: _id(state, 'taskId')),
+        ),
+        GoRoute(
+          path: 'submission',
+          builder: (context, state) => SubmissionScreen(taskId: _id(state, 'taskId')),
+        ),
+        GoRoute(
+          path: 'criteria',
+          builder: (context, state) => CriteriaScreen(taskId: _id(state, 'taskId')),
+        ),
+        GoRoute(
+          path: 'evaluate',
+          builder: (context, state) => EvaluationProgressScreen(taskId: _id(state, 'taskId')),
+        ),
+        GoRoute(
+          path: 'result',
+          builder: (context, state) => EvaluationResultScreen(taskId: _id(state, 'taskId')),
+        ),
+      ],
+    ),
+
+    // ── 4. 일정 · AI (전체 화면) ──
+    GoRoute(path: Routes.eventNew, builder: (context, state) => const EventFormScreen()),
+    GoRoute(
+      path: '/schedule/:eventId',
+      builder: (context, state) => EventDetailScreen(eventId: _id(state, 'eventId')),
+      routes: [
+        GoRoute(
+          path: 'edit',
+          builder: (context, state) => EventFormScreen(eventId: _id(state, 'eventId')),
+        ),
+      ],
+    ),
+    GoRoute(
+      path: Routes.aiSuggestion,
+      builder: (context, state) => const AiSuggestionScreen(),
+    ),
+
+    // ── 5. 기타 ──
+    GoRoute(
+      path: Routes.profile,
+      builder: (context, state) => const ProfileScreen(),
+      routes: [
+        GoRoute(path: 'members', builder: (context, state) => const MemberRolesScreen()),
+      ],
+    ),
+    GoRoute(
+      path: Routes.notifications,
+      builder: (context, state) => const NotificationsScreen(),
+    ),
+
+    // ── 개발 확인용 ──
+    GoRoute(
+      path: Routes.gallery,
+      builder: (context, state) => const ComponentGalleryScreen(),
+    ),
+  ],
+  // 없는 주소로 가면 보여 줄 화면
+  errorBuilder: (context, state) => Scaffold(
+    body: Center(child: Text('화면을 찾을 수 없어요\n${state.uri}', textAlign: TextAlign.center)),
+  ),
+);
+
+/// 주소 안의 id 값을 꺼낸다. (예: '/tasks/abc' → 'abc')
+String _id(GoRouterState state, String name) => state.pathParameters[name] ?? '';
