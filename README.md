@@ -49,7 +49,8 @@ flutter run                  # 에뮬레이터에서 실행
 
 - 패키지 이름: `com.team404found.teamaplus`
 - 앱을 켜면 00 스플래시 → 01 로그인 순서로 나온다.
-- 로그인 화면의 **"공통 부품 견본 (개발용)"** 버튼을 누르면 공통 부품을 한눈에 볼 수 있다.
+- 로그인 화면의 **로고를 길게 누르면** 공통 부품 견본(개발용) 화면이 나온다.
+- Firebase 연결 전까지는 `lib/data/temp_store.dart`(임시 저장소)에 데이터를 잠깐 저장한다. 앱을 끄면 사라진다.
 
 ## 폴더 구조
 
@@ -68,6 +69,8 @@ lib/
     app_router.dart      화면 지도 (어떤 주소에 어떤 화면)
     main_shell.dart      하단 탭 틀
   models/              데이터 모델 (Firestore 구조 초안)
+  data/                임시 저장소 (묶음 B에서 Firestore로 교체)
+  utils/               입력 확인 규칙, 날짜 표시
   screens/             화면 (기능별 폴더)
     common/              임시 빈 화면 틀 (PlaceholderScreen)
     start/ team/ task/ submission/ evaluation/ metrics/ schedule/ ai/ etc/
@@ -88,7 +91,7 @@ test/                  계산 규칙 테스트
 
 ## 화면 번호 ↔ 파일
 
-지금 화면들은 **빈 화면(PlaceholderScreen)** 이다. 맡은 화면 파일을 열어 피그마 같은 번호 화면을 보고 내용을 채운다.
+00~07은 화면 완성(기능은 Firebase 연결 후), 08~26은 아직 **빈 화면(PlaceholderScreen)** 이다. 맡은 화면 파일을 열어 피그마 같은 번호 화면을 보고 내용을 채운다.
 피그마 화면 33개 중 상태 화면(03-1, 12-1, 12-2)은 같은 파일에서 처리하고, 예시 시안(10-A, 13-A)은 만들지 않는다.
 
 | 번호 | 화면 | 파일 | 주소 |
