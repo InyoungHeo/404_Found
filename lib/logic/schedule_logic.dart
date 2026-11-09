@@ -97,5 +97,6 @@ List<DateTime> findMeetingSlots(List<Event> events, DateTime today, {Duration le
 
   final weekday = firstFree(nextWeek.where((d) => d.weekday <= 5), 19);
   final weekend = firstFree(nextWeek.where((d) => d.weekday >= 6), 14);
-  return [if (weekday != null) weekday, if (weekend != null) weekend];
+  // ?weekday: 값이 있으면 넣고, null이면 빼라는 뜻
+  return [?weekday, ?weekend];
 }
