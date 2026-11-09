@@ -25,7 +25,7 @@ class AppUser {
   final String? school;
   final String? major;
 
-  /// 선호 역할 (예: 데이터 분석, 발표) — AI 업무 추천에 참고
+  /// 선호 역할 (예: 데이터 시각화, 발표) — AI 업무 추천에 참고
   final List<String> preferredRoles;
 
   /// 쓸 수 있는 도구 (예: Python, Figma)
