@@ -151,7 +151,7 @@ Map<String, List<Submission>> sampleSubmissions() => {
             sizeBytes: 1900000, pageCount: 4, uploadedAt: DateTime(2026, 10, 19, 21, 10)),
         Submission(id: 's-t8-2', version: 2, fileName: '보고서_v2.pdf',
             storagePath: 'teams/demo-team/tasks/t8/v2.pdf', uploadedBy: 'b',
-            sizeBytes: 2200000, pageCount: 5, uploadedAt: DateTime(2026, 10, 20, 21, 30)),
+            sizeBytes: 2200000, pageCount: 8, uploadedAt: DateTime(2026, 10, 20, 21, 30)),
       ],
     };
 
@@ -172,3 +172,92 @@ List<AiSuggestion> sampleSuggestions() => const [
         ],
       ),
     ];
+
+// ───────────── 평가 기준 · AI 평가 · 피드백 (12~15, 18~19) ─────────────
+
+/// 예시 평가 기준 v2 (13 평가 기준 설정): 기본 3개 + 교수님 2개
+Criteria sampleCriteria() => Criteria(
+      version: 2,
+      updatedBy: 'c',
+      updatedAt: DateTime(2026, 10, 12, 14, 0),
+      items: const [
+        CriteriaItem(name: '문제 정의', description: '분석 목적이 분명한가', weight: 25),
+        CriteriaItem(name: '분석 과정', description: '방법과 절차가 드러나는가', weight: 20),
+        CriteriaItem(name: '결과 해석', description: '근거와 함께 해석했는가', weight: 15),
+        CriteriaItem(
+            name: '데이터 출처', description: '출처를 밝혔는가', weight: 15, kind: CriteriaKind.requirement),
+        CriteriaItem(
+            name: '한계점 서술', description: '한계와 보완점을 썼는가', weight: 25, kind: CriteriaKind.requirement),
+      ],
+    );
+
+/// 모든 항목에 같은 점수를 준 간단한 평가 (상세 근거가 없는 예시 업무용)
+/// 예: 8.2점씩 → 총점 82
+AiEvaluation _flatEvaluation(String id, double score, DateTime at, {int version = 1}) =>
+    AiEvaluation(
+      id: id,
+      submissionVersion: version,
+      criteriaVersion: 2,
+      createdAt: at,
+      items: [
+        for (final item in sampleCriteria().items)
+          EvaluationItem(name: item.name, weight: item.weight, score: score),
+      ],
+    );
+
+/// 예시 AI 평가 결과 {업무 id: [평가 …]}
+///
+/// 업무별 최신 점수: 나 80·82·84 (평균 82), 팀원 B 78·84 (평균 81), 팀원 C 70·74 (평균 72)
+/// → 평가받은 업무 7개 팀 평균 79점 (피그마 18)
+Map<String, List<AiEvaluation>> sampleEvaluations() => {
+      // 나
+      't5': [_flatEvaluation('ev-t5', 8.0, DateTime(2026, 10, 4, 21))],
+      't6': [_flatEvaluation('ev-t6', 8.2, DateTime(2026, 10, 7, 13))],
+      't7': [_flatEvaluation('ev-t7', 8.4, DateTime(2026, 10, 13, 23))],
+      // 팀원 B — t8은 피그마 15번 화면의 예시 (v1 64점 → v2 78점)
+      't8': [
+        _flatEvaluation('ev-t8-1', 6.4, DateTime(2026, 10, 19, 21, 40)),
+        AiEvaluation(
+          id: 'ev-t8-2',
+          submissionVersion: 2,
+          criteriaVersion: 2,
+          createdAt: DateTime(2026, 10, 20, 22, 40),
+          items: const [
+            EvaluationItem(name: '문제 정의', weight: 25, score: 9,
+                evidence: '본 보고서는 … 지역별 차이를 규명하는 것을 목적으로 한다', page: 1),
+            EvaluationItem(name: '분석 과정', weight: 20, score: 8,
+                evidence: '회귀분석을 선택한 이유는 …', page: 3),
+            EvaluationItem(name: '결과 해석', weight: 15, score: 8,
+                evidence: '그림 4에서 보듯 …', page: 6),
+            EvaluationItem(name: '데이터 출처', weight: 15, score: 5,
+                note: '표 2·3에 출처 표기 없음'),
+            EvaluationItem(name: '한계점 서술', weight: 25, score: 8,
+                evidence: '표본 수가 적다는 한계가 있다', page: 8, note: '1문장뿐이라 짧아요'),
+          ],
+          suggestions: [
+            '표 2·3에 데이터 출처(기관명, 연도)를 적어주세요',
+            '결론 앞에 분석 한계 1문단을 추가해 보세요',
+          ],
+        ),
+      ],
+      't10': [_flatEvaluation('ev-t10', 8.4, DateTime(2026, 10, 11, 19))],
+      // 팀원 C
+      't15': [_flatEvaluation('ev-t15', 7.0, DateTime(2026, 10, 9, 22))],
+      't16': [_flatEvaluation('ev-t16', 7.4, DateTime(2026, 10, 19, 16))],
+    };
+
+/// 예시 피드백 댓글 {업무 id: [댓글 …]} — 12-2 과제물 화면
+Map<String, List<FeedbackComment>> sampleComments() => {
+      't8': [
+        FeedbackComment(id: 'cm1', authorId: 'c', submissionVersion: 2, isChangeRequest: true,
+            text: '표 2의 단위가 빠져 있어요. 출처도 같이 적어주세요.',
+            createdAt: DateTime(2026, 10, 20, 22, 10)),
+        FeedbackComment(id: 'cm1-r1', authorId: 'b', submissionVersion: 2, parentId: 'cm1',
+            text: '출처 추가해서 v3에 반영할게요!', createdAt: DateTime(2026, 10, 20, 22, 30)),
+        FeedbackComment(id: 'cm2', authorId: 'me', submissionVersion: 2,
+            text: '결론 부분 흐름 좋아요!', createdAt: DateTime(2026, 10, 20, 21, 50)),
+        FeedbackComment(id: 'cm3', authorId: 'c', submissionVersion: 1, isChangeRequest: true,
+            resolved: true, text: '그래프 축 이름 추가 부탁해요.',
+            createdAt: DateTime(2026, 10, 19, 22, 0)),
+      ],
+    };

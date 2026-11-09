@@ -24,6 +24,13 @@ class TeamStore {
   /// TODO(묶음 B): DateTime.now()로 바꾼다.
   static DateTime get today => sampleToday;
 
+  /// 지금 시각 = "오늘" 날짜 + 실제 시:분 (올린 시각·댓글 시각에 쓴다)
+  /// TODO(묶음 B): DateTime.now()로 바꾼다.
+  static DateTime get now {
+    final t = DateTime.now();
+    return DateTime(today.year, today.month, today.day, t.hour, t.minute, t.second);
+  }
+
   /// 지금 보고 있는 팀
   static final ValueNotifier<Team> team = ValueNotifier(sampleTeamInfo());
 
@@ -45,13 +52,24 @@ class TeamStore {
   static final ValueNotifier<List<AiSuggestion>> suggestions =
       ValueNotifier(sampleSuggestions());
 
+  /// 지금 팀의 평가 기준 (13). 저장할 때마다 버전이 1씩 올라간다.
+  static final ValueNotifier<Criteria> criteria = ValueNotifier(sampleCriteria());
+
+  /// 업무별 AI 평가 결과 {업무 id: [평가 …]} (15, 18, 19)
+  static final ValueNotifier<Map<String, List<AiEvaluation>>> evaluations =
+      ValueNotifier(sampleEvaluations());
+
+  /// 업무별 피드백 댓글 {업무 id: [댓글 …]} (12-2)
+  static final ValueNotifier<Map<String, List<FeedbackComment>>> comments =
+      ValueNotifier(sampleComments());
+
   /// 안 읽은 알림 수 (팀 홈 종 위 숫자). TODO(묶음 ⑤): 알림 목록에서 계산
   static final ValueNotifier<int> unreadCount = ValueNotifier(2);
 
   /// 여러 값 중 하나라도 바뀌면 화면을 다시 그릴 때 쓴다.
   /// 사용 예: `ListenableBuilder(listenable: TeamStore.all, builder: ...)`
   static final Listenable all = Listenable.merge(
-      [team, members, tasks, events, submissions, suggestions, unreadCount]);
+      [team, members, tasks, events, submissions, suggestions, criteria, evaluations, comments, unreadCount]);
 
   // ───────────── 읽기 ─────────────
 
@@ -95,6 +113,30 @@ class TeamStore {
     if (list == null || list.isEmpty) return null;
     return list.reduce((a, b) => a.version >= b.version ? a : b);
   }
+
+  /// 업무의 과제물 버전 목록 (v1, v2 … 순서)
+  static List<Submission> submissionsOf(String taskId) =>
+      [...?submissions.value[taskId]]..sort((a, b) => a.version.compareTo(b.version));
+
+  /// 업무의 평가 목록 (오래된 것부터)
+  static List<AiEvaluation> evaluationsOf(String taskId) => [...?evaluations.value[taskId]]
+    ..sort((a, b) => (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0)));
+
+  /// 그 과제물 버전의 가장 최근 평가 (없으면 null)
+  static AiEvaluation? evaluationFor(String taskId, int version) {
+    final list = evaluationsOf(taskId).where((e) => e.submissionVersion == version);
+    return list.isEmpty ? null : list.last;
+  }
+
+  /// 업무의 가장 최근 평가 (없으면 null)
+  static AiEvaluation? latestEvaluation(String taskId) {
+    final list = evaluationsOf(taskId);
+    return list.isEmpty ? null : list.last;
+  }
+
+  /// 업무의 피드백 댓글 (최신순)
+  static List<FeedbackComment> commentsOf(String taskId) => [...?comments.value[taskId]]
+    ..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
 
   /// 아직 처리 안 한 AI 제안 중 첫 번째 (없으면 null)
   static AiSuggestion? get pendingSuggestion {
@@ -151,5 +193,103 @@ class TeamStore {
         // 완료 시각은 "오늘"로 적는다. TODO(묶음 B): DateTime.now() (서버 시각)
         : task.copyWith(status: TaskStatus.done, completedAt: today);
     updateTask(updated);
+  }
+
+  // ───────────── 과제물 · 피드백 · 평가 (12~15) ─────────────
+
+  /// 과제물 올리기 (12 "과제물 올리기", 12-2 "새 버전 올리기")
+  ///
+  /// ⚠️ 지금은 실제 파일을 고르지 않고 예시 PDF 정보만 만든다.
+  /// TODO(Firebase 연결 후): file_picker로 PDF를 고르고 → Firebase Storage에 올리고
+  ///   → 받은 저장 위치(storagePath)로 이 정보를 Firestore에 저장한다.
+  static Submission addSubmission(String taskId) {
+    final list = submissionsOf(taskId);
+    final version = list.isEmpty ? 1 : list.last.version + 1;
+    final submission = Submission(
+      id: 'sub-${DateTime.now().microsecondsSinceEpoch}',
+      version: version,
+      fileName: version == 1 ? '보고서.pdf' : '보고서_v$version.pdf',
+      storagePath: 'teams/${team.value.id}/tasks/$taskId/v$version.pdf',
+      uploadedBy: myUid,
+      sizeBytes: 2400000,
+      pageCount: 9,
+      uploadedAt: now,
+    );
+    submissions.value = {
+      ...submissions.value,
+      taskId: [...list, submission],
+    };
+    return submission;
+  }
+
+  /// 피드백 댓글 남기기 (12-1, 12-2 아래 입력칸)
+  static void addComment(
+    String taskId, {
+    required String text,
+    required bool isChangeRequest,
+    int? submissionVersion,
+    String? parentId,
+  }) {
+    final comment = FeedbackComment(
+      id: 'cm-${DateTime.now().microsecondsSinceEpoch}',
+      authorId: myUid,
+      text: text,
+      submissionVersion: submissionVersion,
+      // 답글은 수정 요청이 될 수 없다 (원래 댓글에서 해결 표시)
+      isChangeRequest: parentId == null && isChangeRequest,
+      parentId: parentId,
+      createdAt: now,
+    );
+    comments.value = {
+      ...comments.value,
+      taskId: [...?comments.value[taskId], comment],
+    };
+    // TODO(Firebase 연결 후): 과제물 올린 사람에게 "피드백이 달렸어요" 알림
+  }
+
+  /// 수정 요청을 해결됨 ↔ 미해결로 바꾸기 (12-2 "해결로 표시")
+  static void toggleResolved(String taskId, String commentId) {
+    comments.value = {
+      ...comments.value,
+      taskId: [
+        for (final c in comments.value[taskId] ?? const <FeedbackComment>[])
+          c.id == commentId
+              ? FeedbackComment(
+                  id: c.id,
+                  authorId: c.authorId,
+                  text: c.text,
+                  submissionVersion: c.submissionVersion,
+                  isChangeRequest: c.isChangeRequest,
+                  resolved: !c.resolved,
+                  parentId: c.parentId,
+                  createdAt: c.createdAt,
+                )
+              : c,
+      ],
+    };
+  }
+
+  /// 평가 기준 저장 (13 "저장 (v3)") — 새 버전이 된다.
+  /// 이전 평가 점수는 그때 버전 그대로 남는다.
+  static void saveCriteria(List<CriteriaItem> items) {
+    criteria.value = Criteria(
+      version: criteria.value.version + 1,
+      items: items,
+      updatedBy: myUid,
+      updatedAt: now,
+    );
+    // TODO(Firebase 연결 후): 팀원 모두에게 "평가 기준이 바뀌었어요" 알림
+  }
+
+  /// AI 평가 결과 저장 (14 AI 평가 중 → 15 결과)
+  ///
+  /// ⚠️ 지금은 예시 점수를 만든다 (logic/evaluation_logic.dart의 makeSampleEvaluation).
+  /// TODO(Firebase 연결 후): Cloud Function이 Gemini(V5 프롬프트)로 평가해서
+  ///   Firestore에 저장하면, 앱은 그 결과를 읽기만 한다.
+  static void addEvaluation(String taskId, AiEvaluation evaluation) {
+    evaluations.value = {
+      ...evaluations.value,
+      taskId: [...?evaluations.value[taskId], evaluation],
+    };
   }
 }
