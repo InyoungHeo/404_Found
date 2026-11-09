@@ -1,0 +1,174 @@
+/// ⚠️ 예시 팀 데이터 (피그마 화면에 나오는 숫자와 같게 맞춘 것).
+///
+/// Firebase를 연결하기 전까지 08~26 화면이 이 데이터를 보여 준다.
+/// Firestore를 연결하면 이 파일은 지운다.
+///
+/// 피그마 "예시 숫자 기준"과 맞춘 값 (디자인_피그마.md):
+/// - 업무 16개 중 7개 완료 → 팀 홈 진행률 44%
+/// - 팀원별 완료 / 전체: 나 3/7, 팀원 B 2/4, 팀원 C 2/5
+/// - 남은 업무: 나 4 · 팀원 B 2 · 팀원 C 3
+/// - 마감 준수율: 기한 안 6 ÷ 완료 7 = 86% (팀원 C만 1건 늦음)
+/// - 오늘 = 2026-10-21 (수)
+library;
+
+import '../models/models.dart';
+
+/// 예시 데이터의 "오늘". 피그마 화면이 모두 이 날짜 기준이다.
+final DateTime sampleToday = DateTime(2026, 10, 21, 9);
+
+/// 날짜를 짧게 쓰기 위한 도우미: d(10, 26, 23, 59) → 2026-10-26 23:59
+DateTime _d(int month, int day, [int hour = 23, int minute = 59]) =>
+    DateTime(2026, month, day, hour, minute);
+
+/// 예시 팀 (팀장 = 팀원 C)
+Team sampleTeamInfo() => Team(
+      id: 'demo-team',
+      name: '404_FOUND',
+      course: '데이터사이언스 캡스톤',
+      ownerId: 'c',
+      memberIds: const ['me', 'b', 'c'],
+      inviteCode: 'A7K2Q9',
+      finalDueAt: DateTime(2026, 12, 11),
+    );
+
+/// 예시 팀원 3명. 순서 = 달력 점·차트 색 순서 (나 남색, 팀원 B 진청, 팀원 C 연파랑)
+List<TeamMember> sampleMembers(List<String> myRoles) => [
+      TeamMember(
+        uid: 'me',
+        name: '나',
+        // 온보딩(06)에서 고른 역할이 있으면 그것을, 없으면 예시 역할을 쓴다.
+        preferredRoles: myRoles.isNotEmpty ? myRoles : const ['자료 검색·수집', '보고서 작성'],
+        tools: const ['Notion', 'Word'],
+      ),
+      const TeamMember(
+        uid: 'b',
+        name: '팀원 B',
+        preferredRoles: ['데이터 시각화', '데이터 수집·정제'],
+        tools: ['Python', 'Excel'],
+      ),
+      const TeamMember(
+        uid: 'c',
+        name: '팀원 C',
+        preferredRoles: ['PPT 제작', '발표'],
+        tools: ['PowerPoint', 'Figma'],
+      ),
+    ];
+
+/// 예시 업무 16개 (Firestore: teams/{teamId}/tasks)
+List<Task> sampleTasks() => [
+      // ── 나: 7개 (완료 3) ──
+      Task(id: 't1', title: '설문 문항 정리', assigneeId: 'me', dueAt: _d(10, 21),
+          description: '설문 문항 15개를 주제별로 묶고 중복 문항을 정리한다.'),
+      Task(id: 't2', title: '데이터 시각화 초안', assigneeId: 'me', dueAt: _d(10, 22),
+          description: '설문 결과를 막대·원 그래프로 그린 초안을 만든다.'),
+      Task(id: 't3', title: '자료 조사 정리', assigneeId: 'me', dueAt: _d(10, 23),
+          description: '선행 연구와 기사 자료를 표로 정리한다. 출처를 모두 적는다.'),
+      Task(id: 't4', title: '발표 대본 작성', assigneeId: 'me', dueAt: _d(10, 30)),
+      Task(id: 't5', title: '주제 선정', assigneeId: 'me', dueAt: _d(10, 5),
+          status: TaskStatus.done, completedAt: _d(10, 4, 20, 0)),
+      Task(id: 't6', title: '역할 분담', assigneeId: 'me', dueAt: _d(10, 7),
+          status: TaskStatus.done, completedAt: _d(10, 7, 12, 0)),
+      Task(id: 't7', title: '선행 연구 조사', assigneeId: 'me', dueAt: _d(10, 14),
+          status: TaskStatus.done, completedAt: _d(10, 13, 22, 0)),
+
+      // ── 팀원 B: 4개 (완료 2) ──
+      // t8 = 피그마 11 업무 상세 · 12 과제물의 예시 업무 (마감 10/26 (월) 23:59, D-5)
+      Task(id: 't8', title: '보고서 초안 작성', assigneeId: 'b', dueAt: _d(10, 26),
+          description: '조사 결과를 바탕으로 5쪽 이내 보고서 초안을 쓴다.\n'
+              '교수님 강조사항: 데이터 출처를 표마다 적고, 결론에 한계점을 포함할 것.'),
+      Task(id: 't9', title: '참고문헌 정리', assigneeId: 'b', dueAt: _d(10, 27)),
+      Task(id: 't10', title: '데이터 수집', assigneeId: 'b', dueAt: _d(10, 12),
+          status: TaskStatus.done, completedAt: _d(10, 11, 18, 0)),
+      Task(id: 't11', title: '설문 배포', assigneeId: 'b', dueAt: _d(10, 16),
+          status: TaskStatus.done, completedAt: _d(10, 16, 10, 0)),
+
+      // ── 팀원 C: 5개 (완료 2, 그중 1개는 마감 지나서 완료) ──
+      Task(id: 't12', title: '중간 발표 준비', assigneeId: 'c', dueAt: _d(10, 24)),
+      Task(id: 't13', title: '발표 자료 디자인', assigneeId: 'c', dueAt: _d(10, 29)),
+      Task(id: 't14', title: '최종 검토', assigneeId: 'c', dueAt: _d(11, 5)),
+      Task(id: 't15', title: '프로젝트 계획서', assigneeId: 'c', dueAt: _d(10, 10),
+          status: TaskStatus.done, completedAt: _d(10, 9, 21, 0)),
+      Task(id: 't16', title: '데이터 전처리', assigneeId: 'c', dueAt: _d(10, 17),
+          status: TaskStatus.done, completedAt: _d(10, 19, 15, 0)), // 2일 늦음
+    ];
+
+/// 하루 종일 일정 도우미 (시작일 0시 ~ 끝날 23:59)
+Event _allDay(String id, String title, String owner, int m1, int d1, int m2, int d2) => Event(
+      id: id,
+      title: title,
+      type: EventType.personal,
+      ownerId: owner,
+      startAt: DateTime(2026, m1, d1),
+      endAt: DateTime(2026, m2, d2, 23, 59),
+      allDay: true,
+    );
+
+/// 시간이 있는 개인 일정 도우미
+Event _personal(String id, String title, String owner, int day, int h1, int h2) => Event(
+      id: id,
+      title: title,
+      type: EventType.personal,
+      ownerId: owner,
+      startAt: DateTime(2026, 10, day, h1),
+      endAt: DateTime(2026, 10, day, h2),
+    );
+
+/// 예시 일정 (10월) — 피그마 20 달력과 같다.
+/// - 팀 일정: 7·21·28일
+/// - 나: 9·14~16(시험기간)·22·27일
+/// - 팀원 B: 20~24(하루 종일)·29일
+/// - 팀원 C: 15·22·30일
+/// 개인 일정은 기본이 "내용 비공개"(isPublic: false)다.
+List<Event> sampleEvents() => [
+      Event(id: 'e-t07', title: '주제 발표 리허설', type: EventType.team, ownerId: 'c',
+          startAt: DateTime(2026, 10, 7, 16), endAt: DateTime(2026, 10, 7, 17),
+          location: '공학관 301호'),
+      Event(id: 'e-t21', title: '자료 공유 회의', type: EventType.team, ownerId: 'c',
+          startAt: DateTime(2026, 10, 21, 18), endAt: DateTime(2026, 10, 21, 19),
+          location: '학생회관 2층 스터디룸', memo: '각자 조사한 자료를 5분씩 공유해요.'),
+      Event(id: 'e-t28', title: '중간 점검 회의', type: EventType.team, ownerId: 'c',
+          startAt: DateTime(2026, 10, 28, 19), endAt: DateTime(2026, 10, 28, 20),
+          location: '온라인 (Zoom)'),
+      // 나
+      _personal('e-me09', '동아리 모임', 'me', 9, 18, 20),
+      _allDay('e-me14', '중간고사', 'me', 10, 14, 10, 16),
+      _personal('e-me22', '스터디', 'me', 22, 19, 21),
+      _personal('e-me27', '알바', 'me', 27, 17, 21),
+      // 팀원 B
+      _allDay('e-b20', '시험기간', 'b', 10, 20, 10, 24),
+      _personal('e-b29', '개인 일정', 'b', 29, 13, 15),
+      // 팀원 C
+      _personal('e-c15', '개인 일정', 'c', 15, 10, 12),
+      _personal('e-c22', '개인 일정', 'c', 22, 14, 16),
+      _personal('e-c30', '개인 일정', 'c', 30, 18, 20),
+    ];
+
+/// 예시 과제물: 보고서 초안 작성(t8)에 v1, v2를 올려 둔 상태
+Map<String, List<Submission>> sampleSubmissions() => {
+      't8': [
+        Submission(id: 's-t8-1', version: 1, fileName: '보고서_v1.pdf',
+            storagePath: 'teams/demo-team/tasks/t8/v1.pdf', uploadedBy: 'b',
+            sizeBytes: 1900000, pageCount: 4, uploadedAt: DateTime(2026, 10, 19, 21, 10)),
+        Submission(id: 's-t8-2', version: 2, fileName: '보고서_v2.pdf',
+            storagePath: 'teams/demo-team/tasks/t8/v2.pdf', uploadedBy: 'b',
+            sizeBytes: 2200000, pageCount: 5, uploadedAt: DateTime(2026, 10, 20, 21, 30)),
+      ],
+    };
+
+/// 예시 AI 제안 (08 팀 홈 카드 → 24 AI 제안 승인)
+List<AiSuggestion> sampleSuggestions() => const [
+      AiSuggestion(
+        id: 'sg1',
+        taskId: 't3',
+        summary: '나에게 업무가 몰려 있어요. [자료 조사 정리]를 팀원 B에게 넘길까요?',
+        changes: [
+          SuggestionChange(field: 'assigneeId', label: '담당자', before: '나', after: '팀원 B'),
+          SuggestionChange(field: 'dueAt', label: '마감', before: '10/23 (금)', after: '10/27 (화)'),
+        ],
+        reasons: [
+          '나에게 남은 업무가 4개로 가장 많아요',
+          '팀원 B의 선호 역할이 "데이터 시각화"예요',
+          '팀원 B는 10/20~24에 일정이 있어 마감을 미뤘어요',
+        ],
+      ),
+    ];

@@ -43,9 +43,6 @@ class TempStore {
     return '팀';
   }
 
-  /// 오늘 마감 업무 수 (03-1 위쪽 카드) — 업무 기능을 만들면 실제 값으로 바뀐다
-  static int todayDueCount = 1;
-
   /// 예시 팀원 이름 (uid → 이름)
   static const Map<String, String> memberNames = {
     'me': '나',
