@@ -92,6 +92,8 @@ class TaskRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    // 설명 줄이 비어 있으면 제목만 보여 준다 (08 팀 홈 담당 업무)
+                    if (subtitle.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
@@ -99,6 +101,7 @@ class TaskRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    ],
                   ],
                 ),
               ),
