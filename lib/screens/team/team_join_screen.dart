@@ -57,7 +57,8 @@ class TeamJoinScreen extends StatelessWidget {
                     expand: true,
                     onPressed: () {
                       TempStore.joinTeam(team);
-                      context.go(Routes.home);
+                      // 다음: 06-1 이 팀에서 맡을 역할 확인
+                      context.push(Routes.teamRoles(team.id));
                     },
                   ),
                   const SizedBox(height: AppSpacing.gap),

@@ -58,9 +58,19 @@ final appRouter = GoRouter(
       path: Routes.onboardingRoles,
       builder: (context, state) => const OnboardingRolesScreen(),
     ),
+    // 06-1: 팀을 만들거나 참여할 때마다 이 팀에서 맡을 역할 확인
+    // 주의: '/teams/new', '/teams/join'이 위에 있어서 먼저 찾아진다.
+    GoRoute(
+      path: '/teams/:teamId/roles',
+      builder: (context, state) =>
+          OnboardingRolesScreen(teamId: state.pathParameters['teamId']),
+    ),
     GoRoute(
       path: Routes.onboardingSchedule,
-      builder: (context, state) => const OnboardingScheduleScreen(),
+      // ?next=home 이면 끝난 뒤 팀 홈으로, 아니면 팀 목록으로
+      builder: (context, state) => OnboardingScheduleScreen(
+        goHomeAfter: state.uri.queryParameters['next'] == 'home',
+      ),
     ),
 
     // ── 하단 탭 5개 ──

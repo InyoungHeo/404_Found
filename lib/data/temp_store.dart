@@ -28,6 +28,21 @@ class TempStore {
   /// 내가 참여 중인 팀 목록 (03 / 03-1)
   static final ValueNotifier<List<Team>> myTeams = ValueNotifier(const []);
 
+  /// 팀별로 고른 역할 (06-1) — {팀 id: 역할 목록}
+  static final Map<String, List<String>> teamRoles = {};
+
+  /// 내 일정(07)을 한 번이라도 입력했는지
+  static bool get hasMySchedule =>
+      myWeeklyCells.value.isNotEmpty || myPeriods.value.isNotEmpty;
+
+  /// 팀 id로 팀 이름 찾기 (없으면 '팀')
+  static String teamName(String teamId) {
+    for (final team in [...myTeams.value, sampleTeam]) {
+      if (team.id == teamId) return team.name;
+    }
+    return '팀';
+  }
+
   /// 오늘 마감 업무 수 (03-1 위쪽 카드) — 업무 기능을 만들면 실제 값으로 바뀐다
   static int todayDueCount = 1;
 

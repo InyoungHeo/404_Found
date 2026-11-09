@@ -103,6 +103,7 @@ test/                  계산 규칙 테스트
 | 04 | 팀 만들기 | `screens/team/team_create_screen.dart` | `/teams/new` |
 | 05 | 초대 코드로 참여 | `screens/team/team_join_screen.dart` | `/teams/join` |
 | 06 | 온보딩 · 선호 역할 | `screens/team/onboarding_roles_screen.dart` | `/onboarding/roles` |
+| 06-1 | 팀 참여 · 이 팀에서 맡을 역할 | `screens/team/onboarding_roles_screen.dart` (teamId 있을 때) | `/teams/:id/roles` |
 | 07 | 온보딩 · 내 일정 | `screens/team/onboarding_schedule_screen.dart` | `/onboarding/schedule` |
 | 08 | 팀 홈 (탭) | `screens/team/team_home_screen.dart` | `/home` |
 | 09 | 업무 (탭) | `screens/task/task_list_screen.dart` | `/tasks` |

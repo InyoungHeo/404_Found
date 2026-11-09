@@ -15,7 +15,7 @@ import '../../widgets/widgets.dart';
 /// 04 팀 만들기 (피그마 화면 04)
 ///
 /// 팀 이름·과목명·최종 마감일을 넣고 "팀 만들기"를 누르면
-/// 초대 코드 카드가 나타나고, 버튼이 "팀 홈으로"로 바뀐다.
+/// 초대 코드 카드가 나타나고, 버튼이 "다음"(→ 06-1 이 팀에서 맡을 역할)으로 바뀐다.
 /// TODO(묶음 B): TempStore 대신 Firestore teams 문서 만들기 (초대 코드 중복 확인 포함)
 class TeamCreateScreen extends StatefulWidget {
   const TeamCreateScreen({super.key});
@@ -129,10 +129,11 @@ class _TeamCreateScreenState extends State<TeamCreateScreen> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
               child: created == null
                   ? AppButton(label: '팀 만들기', onPressed: _create, expand: true)
+                  // 다음: 06-1 이 팀에서 맡을 역할 확인
                   // TODO(묶음 B): 만든 팀을 "지금 보는 팀"으로 정한 뒤 이동
                   : AppButton(
-                      label: '팀 홈으로',
-                      onPressed: () => context.go(Routes.home),
+                      label: '다음',
+                      onPressed: () => context.push(Routes.teamRoles(created.id)),
                       expand: true,
                     ),
             ),

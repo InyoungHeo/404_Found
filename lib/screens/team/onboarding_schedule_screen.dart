@@ -18,7 +18,11 @@ import 'onboarding_widgets.dart';
 /// 팀원에게는 "내용 비공개" 일정으로 보인다.
 /// TODO(묶음 B): 칠한 칸·기간을 Firestore events(개인 일정)로 저장
 class OnboardingScheduleScreen extends StatefulWidget {
-  const OnboardingScheduleScreen({super.key});
+  const OnboardingScheduleScreen({super.key, this.goHomeAfter = false});
+
+  /// true: 06-1(팀 참여)에서 왔을 때 — 끝나면 08 팀 홈으로
+  /// false: 회원가입 온보딩일 때 — 끝나면 03 팀 목록으로
+  final bool goHomeAfter;
 
   @override
   State<OnboardingScheduleScreen> createState() => _OnboardingScheduleScreenState();
@@ -106,10 +110,13 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
     });
   }
 
+  /// 다 끝난 뒤(또는 나중에 할게요) 갈 화면
+  String get _nextRoute => widget.goHomeAfter ? Routes.home : Routes.teams;
+
   void _finish() {
     TempStore.myWeeklyCells.value = _cells;
     TempStore.myPeriods.value = _periods;
-    context.go(Routes.teams);
+    context.go(_nextRoute);
   }
 
   @override
@@ -119,7 +126,7 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
     return Scaffold(
       appBar: AppTopBar(
         actionText: '나중에 할게요',
-        onAction: () => context.go(Routes.teams),
+        onAction: () => context.go(_nextRoute),
       ),
       body: Column(
         children: [
