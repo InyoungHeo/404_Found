@@ -292,4 +292,82 @@ class TeamStore {
       taskId: [...?evaluations.value[taskId], evaluation],
     };
   }
+
+  // ───────────── 일정 · AI 제안 (20~24) ─────────────
+
+  /// 새 일정 id. TODO(묶음 B): Firestore 문서 id를 쓴다.
+  static String newEventId() => 'event-${DateTime.now().microsecondsSinceEpoch}';
+
+  /// id로 일정 찾기 (없으면 null)
+  static Event? eventById(String id) {
+    for (final e in events.value) {
+      if (e.id == id) return e;
+    }
+    return null;
+  }
+
+  /// 일정 추가 (22, 23 "①로 팀 일정 추가")
+  static void addEvent(Event event) {
+    events.value = [...events.value, event];
+    // TODO(Firebase 연결 후): 팀 일정이면 팀원 모두에게 알림
+  }
+
+  /// 일정 수정 (22)
+  static void updateEvent(Event event) {
+    events.value = [for (final e in events.value) e.id == event.id ? event : e];
+  }
+
+  /// 일정 삭제 (21)
+  static void deleteEvent(String eventId) {
+    events.value = events.value.where((e) => e.id != eventId).toList();
+  }
+
+  /// AI 제안 승인 (24) — 제안대로 업무를 바꾸고 제안을 "승인됨"으로 표시한다.
+  /// 팀장만 승인할 수 있다 (화면에서 막는다).
+  static void approveSuggestion(String suggestionId) {
+    final suggestion = suggestions.value.where((s) => s.id == suggestionId).firstOrNull;
+    if (suggestion == null) return;
+    final task = taskById(suggestion.taskId);
+    if (task != null) {
+      var updated = task;
+      for (final change in suggestion.changes) {
+        final value = change.value;
+        if (value == null) continue;
+        switch (change.field) {
+          case 'assigneeId':
+            updated = updated.copyWith(assigneeId: value);
+          case 'dueAt':
+            final due = DateTime.tryParse(value);
+            if (due != null) updated = updated.copyWith(dueAt: due);
+        }
+      }
+      updateTask(updated);
+    }
+    _setSuggestionStatus(suggestion, SuggestionStatus.approved);
+    // TODO(Firebase 연결 후): 바뀐 담당자에게 알림 ("팀장이 AI 제안을 승인했어요")
+  }
+
+  /// AI 제안 거절 (24 취소와는 다르게, 다시 보이지 않게 할 때)
+  static void rejectSuggestion(String suggestionId) {
+    final suggestion = suggestions.value.where((s) => s.id == suggestionId).firstOrNull;
+    if (suggestion != null) _setSuggestionStatus(suggestion, SuggestionStatus.rejected);
+  }
+
+  static void _setSuggestionStatus(AiSuggestion s, SuggestionStatus status) {
+    suggestions.value = [
+      for (final x in suggestions.value)
+        x.id == s.id
+            ? AiSuggestion(
+                id: x.id,
+                taskId: x.taskId,
+                summary: x.summary,
+                changes: x.changes,
+                reasons: x.reasons,
+                status: status,
+                decidedBy: myUid,
+                createdAt: x.createdAt,
+              )
+            : x,
+    ];
+  }
 }

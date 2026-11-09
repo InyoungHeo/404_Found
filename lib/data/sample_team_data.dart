@@ -162,8 +162,11 @@ List<AiSuggestion> sampleSuggestions() => const [
         taskId: 't3',
         summary: '나에게 업무가 몰려 있어요. [자료 조사 정리]를 팀원 B에게 넘길까요?',
         changes: [
-          SuggestionChange(field: 'assigneeId', label: '담당자', before: '나', after: '팀원 B'),
-          SuggestionChange(field: 'dueAt', label: '마감', before: '10/23 (금)', after: '10/27 (화)'),
+          SuggestionChange(
+              field: 'assigneeId', label: '담당자', before: '나', after: '팀원 B', value: 'b'),
+          SuggestionChange(
+              field: 'dueAt', label: '마감', before: '10/23 (금)', after: '10/27 (화)',
+              value: '2026-10-27T23:59:00'),
         ],
         reasons: [
           '나에게 남은 업무가 4개로 가장 많아요',
