@@ -264,3 +264,25 @@ Map<String, List<FeedbackComment>> sampleComments() => {
             createdAt: DateTime(2026, 10, 19, 22, 0)),
       ],
     };
+
+/// 예시 알림 (26 알림). 위 2개는 안 읽음.
+List<AppNotification> sampleNotifications() => [
+      AppNotification(id: 'n1', type: NotificationType.deadline,
+          title: '[설문 문항 정리] 오늘 마감이에요', body: '마감 · 오늘 09:00 · 당일 알림',
+          link: '/tasks/t1', createdAt: DateTime(2026, 10, 21, 9)),
+      AppNotification(id: 'n2', type: NotificationType.deadline,
+          title: '[데이터 시각화 초안] 마감이 하루 남았어요', body: '마감 · 오늘 09:00 · D-1 알림',
+          link: '/tasks/t2', createdAt: DateTime(2026, 10, 21, 9)),
+      AppNotification(id: 'n3', type: NotificationType.feedback, read: true,
+          title: '팀원 C가 수정 요청을 남겼어요', body: '피드백 · 보고서_v2.pdf · 10/20',
+          link: '/tasks/t8/submission', createdAt: DateTime(2026, 10, 20, 22, 10)),
+      AppNotification(id: 'n4', type: NotificationType.evaluation, read: true,
+          title: 'AI 평가가 끝났어요 · 78점', body: 'AI · [보고서 초안 작성] · 10/20',
+          link: '/tasks/t8/result', createdAt: DateTime(2026, 10, 20, 22, 40)),
+      AppNotification(id: 'n5', type: NotificationType.overdue, read: true,
+          title: '[데이터 전처리] 마감이 하루 지났어요', body: '마감 · 지연 알림 · 10/18',
+          link: '/tasks/t16', createdAt: DateTime(2026, 10, 18, 9)),
+      AppNotification(id: 'n6', type: NotificationType.criteria, read: true,
+          title: '평가 기준이 v2로 바뀌었어요', body: '기준 · 팀원 C · 10/12',
+          link: '/tasks/sample/criteria', createdAt: DateTime(2026, 10, 12, 14)),
+    ];

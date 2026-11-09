@@ -19,6 +19,8 @@ class Routes {
   static String teamRoles(String teamId) => '/teams/$teamId/roles'; // 06-1 이 팀에서 맡을 역할
   static const onboardingSchedule = '/onboarding/schedule'; // 07 온보딩 · 내 일정
   static const onboardingScheduleThenHome = '/onboarding/schedule?next=home'; // 07 (끝나면 팀 홈)
+  static const editRoles = '/onboarding/roles?edit=1'; // 06 수정 모드 (25 "선호 역할 수정")
+  static const editSchedule = '/onboarding/schedule?edit=1'; // 07 수정 모드 (25 내 일정 "수정")
 
   // ── 하단 탭 5개 ──
   static const home = '/home'; // 08 팀 홈 (탭: 홈)

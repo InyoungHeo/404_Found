@@ -63,13 +63,17 @@ class TeamStore {
   static final ValueNotifier<Map<String, List<FeedbackComment>>> comments =
       ValueNotifier(sampleComments());
 
-  /// 안 읽은 알림 수 (팀 홈 종 위 숫자). TODO(묶음 ⑤): 알림 목록에서 계산
-  static final ValueNotifier<int> unreadCount = ValueNotifier(2);
+  /// 내 알림 목록 (26). TODO(Firebase 연결 후): users/{uid}/notifications 실시간 구독
+  static final ValueNotifier<List<AppNotification>> notifications =
+      ValueNotifier(sampleNotifications());
+
+  /// 안 읽은 알림 수 (팀 홈 종 위 숫자)
+  static int get unreadCount => notifications.value.where((n) => !n.read).length;
 
   /// 여러 값 중 하나라도 바뀌면 화면을 다시 그릴 때 쓴다.
   /// 사용 예: `ListenableBuilder(listenable: TeamStore.all, builder: ...)`
   static final Listenable all = Listenable.merge(
-      [team, members, tasks, events, submissions, suggestions, criteria, evaluations, comments, unreadCount]);
+      [team, members, tasks, events, submissions, suggestions, criteria, evaluations, comments, notifications]);
 
   // ───────────── 읽기 ─────────────
 
@@ -278,7 +282,9 @@ class TeamStore {
       updatedBy: myUid,
       updatedAt: now,
     );
-    // TODO(Firebase 연결 후): 팀원 모두에게 "평가 기준이 바뀌었어요" 알림
+    // TODO(Firebase 연결 후): 팀원 모두에게 서버가 알림을 보낸다. 지금은 내 목록에 예시로 넣는다.
+    addNotification(NotificationType.criteria, '평가 기준이 v${criteria.value.version}로 바뀌었어요',
+        '기준 · ${memberName(myUid)} · 방금', link: '/tasks/sample/criteria');
   }
 
   /// AI 평가 결과 저장 (14 AI 평가 중 → 15 결과)
@@ -291,6 +297,12 @@ class TeamStore {
       ...evaluations.value,
       taskId: [...?evaluations.value[taskId], evaluation],
     };
+    addNotification(
+      NotificationType.evaluation,
+      'AI 평가가 끝났어요 · ${evaluation.totalScore}점',
+      'AI · [${taskById(taskId)?.title ?? '업무'}] · 방금',
+      link: '/tasks/$taskId/result?v=${evaluation.submissionVersion}',
+    );
   }
 
   // ───────────── 일정 · AI 제안 (20~24) ─────────────
@@ -344,7 +356,14 @@ class TeamStore {
       updateTask(updated);
     }
     _setSuggestionStatus(suggestion, SuggestionStatus.approved);
-    // TODO(Firebase 연결 후): 바뀐 담당자에게 알림 ("팀장이 AI 제안을 승인했어요")
+    // TODO(Firebase 연결 후): 바뀐 담당자에게 서버가 알림을 보낸다. 지금은 내 알림 목록에 예시로 넣는다.
+    final change = suggestion.changes.where((c) => c.field == 'assigneeId').firstOrNull;
+    addNotification(
+      NotificationType.change,
+      'AI 제안을 승인했어요',
+      ['변경', if (change != null) '담당자 ${change.before} → ${change.after}', '방금'].join(' · '),
+      link: '/tasks/${suggestion.taskId}',
+    );
   }
 
   /// AI 제안 거절 (24 취소와는 다르게, 다시 보이지 않게 할 때)
@@ -368,6 +387,85 @@ class TeamStore {
                 createdAt: x.createdAt,
               )
             : x,
+    ];
+  }
+
+  // ───────────── 마이페이지 · 알림 (25~26) ─────────────
+
+  /// 내 기본 선호 역할 바꾸기 (25 "선호 역할 수정")
+  /// 지금 팀에서 보이는 내 역할(25-1, AI 추천)도 같이 바꾼다.
+  static void updateMyRoles(List<String> roles) {
+    TempStore.myRoles.value = roles;
+    TempStore.teamRoles[team.value.id] = roles;
+    members.value = [
+      for (final m in members.value)
+        m.uid == myUid
+            ? TeamMember(uid: m.uid, name: m.name, preferredRoles: roles, tools: m.tools, joinedAt: m.joinedAt)
+            : m,
+    ];
+  }
+
+  /// 내 개인 일정 내용 공개 켜기·끄기 (25 "일정 내용 공개")
+  static void setMyEventsPublic(bool isPublic) {
+    TempStore.showEventDetails.value = isPublic;
+    events.value = [
+      for (final e in events.value)
+        e.ownerId == myUid && !e.isTeamEvent
+            ? Event(
+                id: e.id,
+                title: e.title,
+                type: e.type,
+                ownerId: e.ownerId,
+                startAt: e.startAt,
+                endAt: e.endAt,
+                allDay: e.allDay,
+                repeat: e.repeat,
+                isPublic: isPublic,
+                location: e.location,
+                memo: e.memo,
+                createdBy: e.createdBy,
+              )
+            : e,
+    ];
+  }
+
+  /// 알림 하나 읽음으로 (26에서 눌렀을 때)
+  static void markRead(String id) {
+    notifications.value = [for (final n in notifications.value) n.id == id ? _read(n) : n];
+  }
+
+  /// 모두 읽음 (26 "모두 읽음")
+  static void markAllRead() {
+    notifications.value = [for (final n in notifications.value) _read(n)];
+  }
+
+  static AppNotification _read(AppNotification n) => AppNotification(
+        id: n.id,
+        type: n.type,
+        title: n.title,
+        body: n.body,
+        link: n.link,
+        read: true,
+        createdAt: n.createdAt,
+      );
+
+  /// 앱 안에서 알림 하나 만들기 (승인·평가 완료·기준 변경 때 예시로 쓰임)
+  /// TODO(Firebase 연결 후): 알림은 서버(Cloud Function)가 만들어 보내고, 앱은 읽기만 한다.
+  static void addNotification(NotificationType type, String title, String body, {String? link}) {
+    if (type != NotificationType.deadline && type != NotificationType.overdue &&
+        !TempStore.notifyTeamChanges.value) {
+      return; // 마이페이지에서 팀 변경·피드백 알림을 껐으면 만들지 않는다
+    }
+    notifications.value = [
+      AppNotification(
+        id: 'n-${DateTime.now().microsecondsSinceEpoch}',
+        type: type,
+        title: title,
+        body: body,
+        link: link,
+        createdAt: now,
+      ),
+      ...notifications.value,
     ];
   }
 }

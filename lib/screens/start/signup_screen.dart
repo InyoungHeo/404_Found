@@ -74,6 +74,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
     // TODO(묶음 B): Firebase 계정 만들기
     TempStore.myName.value = _name.text.trim();
+    TempStore.myEmail.value = _email.text.trim();
     context.go(Routes.onboardingRoles);
   }
 

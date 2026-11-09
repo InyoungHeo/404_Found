@@ -16,6 +16,19 @@ class TempStore {
   /// 내 이름 (회원가입에서 입력)
   static final ValueNotifier<String> myName = ValueNotifier('[이름]');
 
+  /// 내 이메일 (회원가입에서 입력)
+  static final ValueNotifier<String> myEmail = ValueNotifier('');
+
+  // ── 마이페이지(25) 설정 ──
+  /// 일정 내용 공개 (끄면 팀원에게 "내용 비공개")
+  static final ValueNotifier<bool> showEventDetails = ValueNotifier(false);
+
+  /// 마감 리마인드 받기 (D-3 · D-1 · 당일 · 지연)
+  static final ValueNotifier<bool> remindDeadline = ValueNotifier(true);
+
+  /// 팀 변경 · 피드백 알림 받기
+  static final ValueNotifier<bool> notifyTeamChanges = ValueNotifier(true);
+
   /// 내 선호 역할 (06)
   static final ValueNotifier<List<String>> myRoles = ValueNotifier(const []);
 

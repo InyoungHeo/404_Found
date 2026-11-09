@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/team_store.dart';
 import '../../data/temp_store.dart';
 import '../../router/routes.dart';
 import '../../theme/app_colors.dart';
@@ -19,10 +20,13 @@ import 'onboarding_widgets.dart';
 /// 마이페이지(25)의 "선호 역할 수정"에서도 06을 연다.
 /// TODO(묶음 B): 06 → users/{uid}.preferredRoles, 06-1 → projects/{id}/members/{uid}.skills 저장
 class OnboardingRolesScreen extends StatefulWidget {
-  const OnboardingRolesScreen({super.key, this.teamId});
+  const OnboardingRolesScreen({super.key, this.teamId, this.editMode = false});
 
   /// 06-1일 때 역할을 정할 팀 id (06 온보딩이면 null)
   final String? teamId;
+
+  /// true: 25 마이페이지 "선호 역할 수정"으로 들어온 경우 — 저장하면 마이페이지로 돌아간다
+  final bool editMode;
 
   /// 역할 묶음 (피그마 06과 같은 순서)
   static const Map<String, List<String>> roleGroups = {
@@ -55,6 +59,12 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
   }
 
   void _next() {
+    if (widget.editMode) {
+      // 25 마이페이지에서 수정: 기본 선호 역할을 바꾸고 돌아간다
+      TeamStore.updateMyRoles(_selected.toList());
+      context.pop();
+      return;
+    }
     if (!_isTeamMode) {
       // 06 온보딩: 기본 선호 역할로 저장하고 07로
       TempStore.myRoles.value = _selected.toList();
@@ -79,7 +89,9 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
     final teamName = _isTeamMode ? TempStore.teamName(widget.teamId!) : null;
 
     return Scaffold(
-      appBar: _isTeamMode
+      appBar: widget.editMode
+          ? const AppTopBar(title: '선호 역할 수정')
+          : _isTeamMode
           ? const AppTopBar()
           : AppTopBar(
               actionText: '건너뛰기',
@@ -87,7 +99,7 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
             ),
       body: Column(
         children: [
-          if (!_isTeamMode) const OnboardingProgress(step: 1),
+          if (!_isTeamMode && !widget.editMode) const OnboardingProgress(step: 1),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
@@ -135,7 +147,7 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
               child: AppButton(
-                label: _isTeamMode ? '이대로 시작하기' : '다음',
+                label: widget.editMode ? '저장' : (_isTeamMode ? '이대로 시작하기' : '다음'),
                 onPressed: _next,
                 expand: true,
               ),

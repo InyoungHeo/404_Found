@@ -56,7 +56,9 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: Routes.onboardingRoles,
-      builder: (context, state) => const OnboardingRolesScreen(),
+      // ?edit=1 이면 마이페이지에서 들어온 수정 모드
+      builder: (context, state) =>
+          OnboardingRolesScreen(editMode: state.uri.queryParameters['edit'] == '1'),
     ),
     // 06-1: 팀을 만들거나 참여할 때마다 이 팀에서 맡을 역할 확인
     // 주의: '/teams/new', '/teams/join'이 위에 있어서 먼저 찾아진다.
@@ -70,6 +72,7 @@ final appRouter = GoRouter(
       // ?next=home 이면 끝난 뒤 팀 홈으로, 아니면 팀 목록으로
       builder: (context, state) => OnboardingScheduleScreen(
         goHomeAfter: state.uri.queryParameters['next'] == 'home',
+        editMode: state.uri.queryParameters['edit'] == '1',
       ),
     ),
 

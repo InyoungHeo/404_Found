@@ -79,7 +79,7 @@ class _Header extends StatelessWidget {
       '팀원 $memberCount명',
     ].join(' · ');
     final myName = TempStore.myName.value;
-    final unread = TeamStore.unreadCount.value;
+    final unread = TeamStore.unreadCount;
 
     return SizedBox(
       height: 64,
