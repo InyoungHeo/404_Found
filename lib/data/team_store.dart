@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../logic/schedule_logic.dart';
+import '../logic/task_logic.dart';
 import '../models/models.dart';
 import 'sample_team_data.dart';
 import 'temp_store.dart';
@@ -84,7 +86,51 @@ class TeamStore {
     // 내가 이 팀에서 고른 역할(06-1)이 있으면 내 선호 역할로 쓴다.
     final roles = TempStore.teamRoles[selected.id] ?? TempStore.myRoles.value;
     members.value = sampleMembers(roles);
+    syncMySchedule();
   }
+
+  /// 온보딩·마이페이지(07)에서 입력한 내 일정을 팀 일정 목록에 넣는다.
+  ///
+  /// 그래야 08 이번 주, 20 달력, 22 겹침 경고, 23 회의 시간 찾기, 10 담당자 추천이
+  /// 예시가 아니라 내가 입력한 수업·알바·시험기간을 보고 계산한다.
+  /// - 시간표 칸 → 매주 반복 개인 일정 (1년 전 주부터 반복되게 해서 지난 달력에도 보인다)
+  /// - 시험기간 · 특정 날짜 → 하루 종일 개인 일정 (마지막 날 23:59까지)
+  /// - 내 일정을 하나라도 입력했으면, 예시 데이터에 있던 "나"의 개인 일정은 뺀다.
+  /// - 다 지웠으면 07에서 만든 일정도 모두 뺀다.
+  /// - 22 일정 추가에서 따로 만든 내 일정은 그대로 둔다.
+  /// TODO(묶음 B): users/{uid}/events를 읽어 오면 이 함수는 필요 없다.
+  static void syncMySchedule() {
+    final hasMine = TempStore.hasMySchedule;
+    final isPublic = TempStore.showEventDetails.value;
+    final anchor = weekOf(today.subtract(const Duration(days: 364))).first;
+    final mine = <Event>[
+      ...weeklyCellsToEvents(
+        TempStore.myWeeklyCells.value,
+        ownerId: myUid,
+        anchorMonday: anchor,
+        isPublic: isPublic,
+      ),
+      for (final p in TempStore.myPeriods.value)
+        p.copyWith(
+          endAt: DateTime(p.endAt.year, p.endAt.month, p.endAt.day, 23, 59),
+          isPublic: isPublic,
+        ),
+    ];
+    events.value = [
+      for (final e in events.value)
+        if (!_fromMySchedule(e, includeSample: hasMine)) e,
+      ...mine,
+    ];
+  }
+
+  /// 07에서 만든 내 일정(my-…, period-…)인지.
+  /// includeSample이 true면 예시 데이터의 내 개인 일정(e-me…)도 포함한다.
+  static bool _fromMySchedule(Event e, {required bool includeSample}) =>
+      e.ownerId == myUid &&
+      !e.isTeamEvent &&
+      (e.id.startsWith('my-') ||
+          e.id.startsWith('period-') ||
+          (includeSample && e.id.startsWith('e-me')));
 
   /// id로 업무 찾기 (없으면 null)
   static Task? taskById(String id) {

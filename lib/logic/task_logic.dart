@@ -71,14 +71,50 @@ List<DateTime> weekOf(DateTime today) {
   return List.generate(7, (i) => DateTime(monday.year, monday.month, monday.day + i));
 }
 
-/// 그날에 걸쳐 있는 일정들 (여러 날짜에 걸친 시험기간도 포함)
-List<Event> eventsOn(List<Event> events, DateTime day) {
-  final start = dateOnly(day);
-  final end = start.add(const Duration(days: 1));
-  return events
-      .where((e) => e.startAt.isBefore(end) && e.endAt.isAfter(start))
-      .toList()
-    ..sort((a, b) => a.startAt.compareTo(b.startAt));
+/// 일정이 그날 일어나면 그날 날짜에 맞춘 일정을, 아니면 null을 돌려준다.
+///
+/// - 반복 안 함: 그날에 걸쳐 있으면 그대로 (여러 날에 걸친 시험기간도 포함)
+/// - 매주 반복: 처음 날짜와 같은 요일이고 처음 날짜 이후면, 시각은 그대로 두고 날짜만 그날로 옮긴 복사본
+///   (예: 10/5(월) 10~12시 수업 → 10/19(월) 10~12시). 복사본도 id는 원래 일정과 같다.
+Event? occurrenceOn(Event e, DateTime day) {
+  final d = dateOnly(day);
+  if (e.repeat == EventRepeat.weekly) {
+    final first = dateOnly(e.startAt);
+    if (d.isBefore(first) || d.weekday != first.weekday) return null;
+    final days = d.difference(first).inDays;
+    return days == 0
+        ? e
+        : e.copyWith(
+            startAt: DateTime(e.startAt.year, e.startAt.month, e.startAt.day + days,
+                e.startAt.hour, e.startAt.minute),
+            endAt: DateTime(e.endAt.year, e.endAt.month, e.endAt.day + days,
+                e.endAt.hour, e.endAt.minute),
+          );
+  }
+  final end = d.add(const Duration(days: 1));
+  return e.startAt.isBefore(end) && e.endAt.isAfter(d) ? e : null;
+}
+
+/// 그날에 걸쳐 있는 일정들 (매주 반복 일정과 여러 날짜에 걸친 시험기간도 포함)
+List<Event> eventsOn(List<Event> events, DateTime day) => [
+      for (final e in events) ?occurrenceOn(e, day),
+    ]..sort((a, b) => a.startAt.compareTo(b.startAt));
+
+/// start~end 사이에 일어나는 일정들 (매주 반복 일정은 그 사이 날짜마다 펼친다).
+/// 시간이 겹치는지 볼 때 쓴다. 반복 안 하는 일정은 그대로 넣는다(겹치는지는 부르는 쪽에서 본다).
+List<Event> occurrencesBetween(List<Event> events, DateTime start, DateTime end) {
+  final result = <Event>[];
+  for (final e in events) {
+    if (e.repeat != EventRepeat.weekly) {
+      result.add(e);
+      continue;
+    }
+    for (var d = dateOnly(start); !d.isAfter(end); d = DateTime(d.year, d.month, d.day + 1)) {
+      final o = occurrenceOn(e, d);
+      if (o != null) result.add(o);
+    }
+  }
+  return result;
 }
 
 /// 그날 팀 일정이 있는지 (달력 빨간 칸)
@@ -96,7 +132,8 @@ List<String> memberDotsOn(List<Event> events, DateTime day, List<String> memberO
 
 /// 팀 일정과 시간이 겹치는 팀원 개인 일정의 주인 uid들
 /// (08 "B 일정과 겹침", 20 "팀 일정이 팀원 B 일정과 겹쳐요")
-List<String> overlappingOwners(Event teamEvent, List<Event> events) => events
+List<String> overlappingOwners(Event teamEvent, List<Event> events) =>
+    occurrencesBetween(events, teamEvent.startAt, teamEvent.endAt)
     .where((e) => !e.isTeamEvent && e.overlaps(teamEvent))
     .map((e) => e.ownerId)
     .toSet()

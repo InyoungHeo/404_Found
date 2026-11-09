@@ -70,6 +70,31 @@ class Event {
     return '내용 비공개';
   }
 
+  /// 바뀐 값만 넣어서 새 일정 객체를 만든다 (반복 일정 날짜 옮기기, 공개 여부 바꾸기 등)
+  Event copyWith({
+    String? id,
+    String? title,
+    DateTime? startAt,
+    DateTime? endAt,
+    EventRepeat? repeat,
+    bool? isPublic,
+  }) {
+    return Event(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      type: type,
+      ownerId: ownerId,
+      startAt: startAt ?? this.startAt,
+      endAt: endAt ?? this.endAt,
+      allDay: allDay,
+      repeat: repeat ?? this.repeat,
+      isPublic: isPublic ?? this.isPublic,
+      location: location,
+      memo: memo,
+      createdBy: createdBy,
+    );
+  }
+
   /// 두 일정의 시간이 겹치는지 (일정 겹침 주의 표시에 쓴다)
   bool overlaps(Event other) =>
       startAt.isBefore(other.endAt) && other.startAt.isBefore(endAt);

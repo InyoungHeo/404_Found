@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/team_store.dart';
 import '../../data/temp_store.dart';
 import '../../models/models.dart';
 import '../../router/routes.dart';
@@ -119,6 +120,8 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
   void _finish() {
     TempStore.myWeeklyCells.value = _cells;
     TempStore.myPeriods.value = _periods;
+    // 입력한 내 일정을 달력·겹침 계산에 반영
+    TeamStore.syncMySchedule();
     if (widget.editMode) {
       context.pop();
     } else {

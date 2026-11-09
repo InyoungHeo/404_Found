@@ -48,6 +48,14 @@ class TempStore {
   static bool get hasMySchedule =>
       myWeeklyCells.value.isNotEmpty || myPeriods.value.isNotEmpty;
 
+  /// 팀 id로 내 팀 찾기 (없으면 null)
+  static Team? teamById(String teamId) {
+    for (final team in myTeams.value) {
+      if (team.id == teamId) return team;
+    }
+    return null;
+  }
+
   /// 팀 id로 팀 이름 찾기 (없으면 '팀')
   static String teamName(String teamId) {
     for (final team in [...myTeams.value, sampleTeam]) {

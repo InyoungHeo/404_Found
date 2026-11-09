@@ -6,6 +6,7 @@ library;
 
 import '../models/models.dart';
 import '../utils/date_utils.dart';
+import 'task_logic.dart';
 
 /// 한 달 달력 칸 (일요일부터 시작). 앞뒤 빈 칸은 null.
 /// 예: 2026년 10월 1일이 목요일이면 → [null, null, null, null, 1일, 2일, …]
@@ -56,7 +57,7 @@ List<String> conflictOwners(
     startAt: start,
     endAt: end,
   );
-  return events
+  return occurrencesBetween(events, start, end)
       .where((e) =>
           !e.isTeamEvent &&
           e.id != exceptEventId &&
@@ -70,7 +71,7 @@ List<String> conflictOwners(
 /// 그 시간에 아무 일정(팀 일정 + 팀원 개인 일정)도 없는지
 bool isEveryoneFree(DateTime start, DateTime end, List<Event> events) {
   final probe = Event(id: '_probe', title: '', type: EventType.team, ownerId: '', startAt: start, endAt: end);
-  return !events.any((e) => e.overlaps(probe));
+  return !occurrencesBetween(events, start, end).any((e) => e.overlaps(probe));
 }
 
 /// 회의 시간 후보 찾기 (23 AI 도우미 "다음 주에 다 같이 되는 시간으로 회의 잡아줘")
@@ -99,4 +100,45 @@ List<DateTime> findMeetingSlots(List<Event> events, DateTime today, {Duration le
   final weekend = firstFree(nextWeek.where((d) => d.weekday >= 6), 14);
   // ?weekday: 값이 있으면 넣고, null이면 빼라는 뜻
   return [?weekday, ?weekend];
+}
+
+/// 온보딩(07) 시간표에서 칠한 칸을 "매주 반복" 개인 일정으로 바꾼다.
+///
+/// - 같은 요일에 이어진 같은 이름의 칸은 한 일정으로 묶는다. (예: 화 10·11시 수업 → 화 10~12시 수업)
+/// - anchorMonday: 매주 반복이 시작되는 주의 월요일. 이 날짜 이후 모든 주에 같은 요일로 보인다.
+/// - 칸 번호 = 요일(0=월 … 6=일) × 24 + 시 (WeeklyScheduleGrid와 같음)
+List<Event> weeklyCellsToEvents(
+  Map<int, String> cells, {
+  required String ownerId,
+  required DateTime anchorMonday,
+  bool isPublic = false,
+}) {
+  final result = <Event>[];
+  for (var day = 0; day < 7; day++) {
+    int? from;
+    String? label;
+    for (var hour = 0; hour <= 24; hour++) {
+      final current = hour < 24 ? cells[day * 24 + hour] : null;
+      if (from != null && current != label) {
+        final date = DateTime(anchorMonday.year, anchorMonday.month, anchorMonday.day + day);
+        result.add(Event(
+          id: 'my-weekly-$day-$from',
+          title: label!,
+          type: EventType.personal,
+          ownerId: ownerId,
+          startAt: DateTime(date.year, date.month, date.day, from),
+          endAt: DateTime(date.year, date.month, date.day, hour),
+          repeat: EventRepeat.weekly,
+          isPublic: isPublic,
+        ));
+        from = null;
+        label = null;
+      }
+      if (current != null && from == null) {
+        from = hour;
+        label = current;
+      }
+    }
+  }
+  return result;
 }

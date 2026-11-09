@@ -76,6 +76,10 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
     // 처음 고른 역할이면 기본 선호 역할로도 기억해 둔다 (다음 팀에서 미리 체크되게)
     if (TempStore.myRoles.value.isEmpty) TempStore.myRoles.value = _selected.toList();
 
+    // 방금 만들거나 참여한 팀을 "지금 보는 팀"으로 정한다 (08 팀 홈에 이 팀이 보이게)
+    final team = TempStore.teamById(widget.teamId!);
+    if (team != null) TeamStore.openTeam(team);
+
     if (TempStore.hasMySchedule) {
       context.go(Routes.home);
     } else {
