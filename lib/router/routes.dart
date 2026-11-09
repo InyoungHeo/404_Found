@@ -27,6 +27,12 @@ class Routes {
   static const schedule = '/schedule'; // 20 일정 (탭: 일정)
   static const metrics = '/metrics'; // 16 나의 평가 지표 (탭: 지표)
 
+  /// 20 일정 탭을 그 날짜가 선택된 채로 연다 (예: AI가 잡은 회의 날짜)
+  static String scheduleOn(DateTime date) => '/schedule?date=${_ymd(date)}';
+
+  /// 23 AI 도우미 탭을 열면서 바로 물어본다. ask: 'meeting'(회의 잡기)
+  static String aiAsk(String ask) => '/ai?ask=$ask';
+
   // ── 2. 업무 · 과제 평가 ──
   static const taskNew = '/tasks/new'; // 10 새 업무
   static String taskDetail(String taskId) => '/tasks/$taskId'; // 11 업무 상세
@@ -47,6 +53,7 @@ class Routes {
 
   // ── 4. 일정 · AI ──
   static const eventNew = '/schedule/new'; // 22 일정 추가
+  static String eventNewOn(DateTime date) => '/schedule/new?date=${_ymd(date)}'; // 22 (그 날짜로)
   static String eventDetail(String eventId) => '/schedule/$eventId'; // 21 일정 상세
   static String eventEdit(String eventId) => '/schedule/$eventId/edit'; // 22 일정 수정
   static const aiSuggestion = '/ai/suggestion'; // 24 AI 제안 승인
@@ -61,4 +68,8 @@ class Routes {
 
   /// 실제 데이터가 붙기 전, 빈 화면끼리 이동할 때 쓰는 예시 id
   static const sampleId = 'sample';
+
+  /// 2026-10-21 모양 (주소에 날짜를 넣을 때)
+  static String _ymd(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }

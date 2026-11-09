@@ -88,11 +88,20 @@ final appRouter = GoRouter(
         ]),
         // 2. AI
         StatefulShellBranch(routes: [
-          GoRoute(path: Routes.ai, builder: (context, state) => const AiAssistantScreen()),
+          GoRoute(
+            path: Routes.ai,
+            // ?ask=meeting 이면 들어오자마자 회의 시간을 찾아 준다
+            builder: (context, state) => AiAssistantScreen(ask: state.uri.queryParameters['ask']),
+          ),
         ]),
         // 3. 일정
         StatefulShellBranch(routes: [
-          GoRoute(path: Routes.schedule, builder: (context, state) => const CalendarScreen()),
+          GoRoute(
+            path: Routes.schedule,
+            // ?date=2026-10-26 이면 그 날짜를 고른 채로 연다
+            builder: (context, state) =>
+                CalendarScreen(date: DateTime.tryParse(state.uri.queryParameters['date'] ?? '')),
+          ),
         ]),
         // 4. 지표 (17~19는 지표 탭 안에서 열려 하단 탭이 그대로 보인다)
         StatefulShellBranch(routes: [
@@ -147,7 +156,11 @@ final appRouter = GoRouter(
     ),
 
     // ── 4. 일정 · AI (전체 화면) ──
-    GoRoute(path: Routes.eventNew, builder: (context, state) => const EventFormScreen()),
+    GoRoute(
+      path: Routes.eventNew,
+      builder: (context, state) =>
+          EventFormScreen(date: DateTime.tryParse(state.uri.queryParameters['date'] ?? '')),
+    ),
     GoRoute(
       path: '/schedule/:eventId',
       builder: (context, state) => EventDetailScreen(eventId: _id(state, 'eventId')),
@@ -160,7 +173,16 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: Routes.aiSuggestion,
-      builder: (context, state) => const AiSuggestionScreen(),
+      // 24는 바텀시트 모양이라 뒤 화면(팀 홈)이 비쳐 보이게 투명한 페이지로 연다.
+      pageBuilder: (context, state) => CustomTransitionPage(
+        key: state.pageKey,
+        opaque: false,
+        barrierDismissible: false, // 막(어두운 부분)을 누르면 닫히는 건 화면 안에서 처리
+        barrierColor: Colors.transparent,
+        child: const AiSuggestionScreen(),
+        transitionsBuilder: (context, animation, secondary, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
     ),
 
     // ── 5. 기타 ──
