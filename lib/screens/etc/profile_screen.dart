@@ -44,18 +44,20 @@ class ProfileScreen extends StatelessWidget {
           appBar: const AppTopBar(title: '마이페이지'),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 8, AppSpacing.screenH, 24),
-            children: const [
+            // ⚠️ 카드 앞에 const를 붙이지 않는다.
+            // const로 만든 부품은 "안 바뀌는 것"으로 여겨져서, 위 값이 바뀌어도 다시 그려지지 않는다.
+            children: [
               _InfoCard(),
-              SizedBox(height: AppSpacing.gap),
+              const SizedBox(height: AppSpacing.gap),
               _TeamsCard(),
-              SizedBox(height: AppSpacing.gap),
+              const SizedBox(height: AppSpacing.gap),
               _RolesCard(),
-              SizedBox(height: AppSpacing.gap),
+              const SizedBox(height: AppSpacing.gap),
               _ScheduleCard(),
-              SizedBox(height: AppSpacing.gap),
+              const SizedBox(height: AppSpacing.gap),
               _SettingsCard(),
-              SizedBox(height: AppSpacing.gap),
-              _AccountCard(),
+              const SizedBox(height: AppSpacing.gap),
+              const _AccountCard(),
             ],
           ),
         );
@@ -73,7 +75,9 @@ void _snack(BuildContext context, String text) {
 
 /// 내 정보 카드: 큰 아바타 / 이름 / 이메일 / 편집
 class _InfoCard extends StatelessWidget {
-  const _InfoCard();
+  // const를 일부러 빼 둠 (값이 바뀌면 다시 그려져야 해서)
+  // ignore: prefer_const_constructors_in_immutables
+  _InfoCard();
 
   Future<void> _edit(BuildContext context) async {
     final name = await showModalBottomSheet<String>(
@@ -187,7 +191,9 @@ class _CardTitle extends StatelessWidget {
 
 /// 참여 중인 팀 카드
 class _TeamsCard extends StatelessWidget {
-  const _TeamsCard();
+  // const를 일부러 빼 둠 (값이 바뀌면 다시 그려져야 해서)
+  // ignore: prefer_const_constructors_in_immutables
+  _TeamsCard();
 
   @override
   Widget build(BuildContext context) {
@@ -234,7 +240,9 @@ class _TeamsCard extends StatelessWidget {
 
 /// 선호 역할 카드
 class _RolesCard extends StatelessWidget {
-  const _RolesCard();
+  // const를 일부러 빼 둠 (값이 바뀌면 다시 그려져야 해서)
+  // ignore: prefer_const_constructors_in_immutables
+  _RolesCard();
 
   @override
   Widget build(BuildContext context) {
@@ -291,7 +299,9 @@ class _RolesCard extends StatelessWidget {
 
 /// 내 일정 카드: 매주 반복 시간표(보기 전용) + 범례 + 시험기간·특정 날짜
 class _ScheduleCard extends StatelessWidget {
-  const _ScheduleCard();
+  // const를 일부러 빼 둠 (값이 바뀌면 다시 그려져야 해서)
+  // ignore: prefer_const_constructors_in_immutables
+  _ScheduleCard();
 
   static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -397,7 +407,9 @@ class _ScheduleCard extends StatelessWidget {
 
 /// 설정 카드: 스위치 3개
 class _SettingsCard extends StatelessWidget {
-  const _SettingsCard();
+  // const를 일부러 빼 둠 (값이 바뀌면 다시 그려져야 해서)
+  // ignore: prefer_const_constructors_in_immutables
+  _SettingsCard();
 
   @override
   Widget build(BuildContext context) {
