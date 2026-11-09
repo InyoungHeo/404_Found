@@ -33,8 +33,12 @@ class Routes {
   static String taskEdit(String taskId) => '/tasks/$taskId/edit'; // 10 업무 수정
   static String submission(String taskId) => '/tasks/$taskId/submission'; // 12 과제물
   static String criteria(String taskId) => '/tasks/$taskId/criteria'; // 13 평가 기준
-  static String evaluate(String taskId) => '/tasks/$taskId/evaluate'; // 14 AI 평가 중
-  static String evaluationResult(String taskId) => '/tasks/$taskId/result'; // 15 AI 평가 결과
+  // 14 AI 평가 중. version = 평가할 과제물 버전 (없으면 최신)
+  static String evaluate(String taskId, {int? version}) =>
+      version == null ? '/tasks/$taskId/evaluate' : '/tasks/$taskId/evaluate?v=$version';
+  // 15 AI 평가 결과. version을 주면 그 과제물 버전의 평가를, 없으면 최신 평가를 보여 준다.
+  static String evaluationResult(String taskId, {int? version}) =>
+      version == null ? '/tasks/$taskId/result' : '/tasks/$taskId/result?v=$version';
 
   // ── 3. 평가지표 (지표 탭 안) ──
   static const deadlineRate = '/metrics/deadline'; // 17 팀원별 마감 준수율

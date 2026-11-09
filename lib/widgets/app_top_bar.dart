@@ -23,6 +23,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   const AppTopBar({
     super.key,
     this.title,
+    this.subtitle,
     this.actionText,
     this.onAction,
     this.onBack,
@@ -35,6 +36,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   const AppTopBar.cancel({
     super.key,
     this.title,
+    this.subtitle,
     this.actionText,
     this.onAction,
     VoidCallback? onCancel,
@@ -47,6 +49,9 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// 가운데 제목 (없으면 null)
   final String? title;
+
+  /// 제목 아래 작은 글자 (예: 과제물 화면의 업무 이름). 없으면 null
+  final String? subtitle;
 
   /// 오른쪽 글자 버튼 (예: "수정", "모두 읽음")
   final String? actionText;
@@ -114,11 +119,23 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
                   child: Align(alignment: Alignment.centerLeft, child: leading),
                 ),
                 Expanded(
-                  child: Text(
-                    title ?? '',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.heading16,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        title ?? '',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.heading16,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (subtitle != null)
+                        Text(
+                          subtitle!,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
                   ),
                 ),
                 SizedBox(

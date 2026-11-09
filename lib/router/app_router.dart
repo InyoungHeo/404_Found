@@ -130,11 +130,18 @@ final appRouter = GoRouter(
         ),
         GoRoute(
           path: 'evaluate',
-          builder: (context, state) => EvaluationProgressScreen(taskId: _id(state, 'taskId')),
+          builder: (context, state) => EvaluationProgressScreen(
+            taskId: _id(state, 'taskId'),
+            version: int.tryParse(state.uri.queryParameters['v'] ?? ''),
+          ),
         ),
         GoRoute(
           path: 'result',
-          builder: (context, state) => EvaluationResultScreen(taskId: _id(state, 'taskId')),
+          // ?v=1 이면 v1 평가 결과
+          builder: (context, state) => EvaluationResultScreen(
+            taskId: _id(state, 'taskId'),
+            version: int.tryParse(state.uri.queryParameters['v'] ?? ''),
+          ),
         ),
       ],
     ),
