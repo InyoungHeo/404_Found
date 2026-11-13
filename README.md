@@ -31,6 +31,8 @@
 
 ### 5. 보안 규칙
 - API 키, 비밀번호, 개인정보를 GitHub에 올리지 않는다.
+  - 예외: Firebase 앱 설정 파일(`android/app/google-services.json`, `lib/firebase_options.dart`)은 앱 안에 들어가는 공개용 값이라 올린다. 대신 Firebase 콘솔의 보안 규칙으로 데이터를 지킨다.
+  - Gemini API 키처럼 진짜 비밀 키는 절대 올리지 않는다 (Cloud Functions의 Secret Manager 사용).
 
 ---
 
