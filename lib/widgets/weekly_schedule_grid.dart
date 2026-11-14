@@ -7,7 +7,7 @@ import '../theme/app_text_styles.dart';
 
 /// 매주 반복 일정 시간표 (온보딩 07, 마이페이지 25).
 ///
-/// - 가로: 월~일 7칸, 세로: 9시~20시 (한 칸 = 1시간)
+/// - 가로: 월~일 7칸, 세로: 9시~23시 줄 = 9시부터 자정까지 (한 칸 = 1시간)
 /// - 빈 칸에서 손가락을 대고 끌면 네모 범위를 지금 고른 종류(brush)로 칠한다.
 /// - 이미 칠한 칸에서 시작해서 끌면 그 범위를 지운다.
 /// - 한 번 누르면 그 칸 하나만 칠하거나 지운다.
@@ -31,7 +31,7 @@ class WeeklyScheduleGrid extends StatefulWidget {
     this.brush = WeeklyScheduleGrid.kindClass,
     this.onChanged,
     this.startHour = 9,
-    this.endHour = 21,
+    this.endHour = 24,
     this.rowHeight = 26,
     this.showLabels = true,
   });
@@ -52,7 +52,7 @@ class WeeklyScheduleGrid extends StatefulWidget {
   /// 첫 줄 시각 (9 → 9시)
   final int startHour;
 
-  /// 마지막 줄 다음 시각 (21 → 20시 줄까지)
+  /// 마지막 줄 다음 시각 (24 → 23시 줄까지 = 자정까지)
   final int endHour;
 
   /// 한 시간 줄 높이

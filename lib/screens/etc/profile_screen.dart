@@ -333,7 +333,7 @@ class _ScheduleCard extends StatelessWidget {
               child: Text('수정', style: AppTextStyles.caption13Medium.copyWith(color: AppColors.secondary)),
             ),
           ),
-          Text('매주 반복 · 9시 ~ 21시', style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary)),
+          Text('매주 반복 · 9시 ~ 자정', style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 8),
           if (cells.isEmpty)
             Text('아직 넣은 매주 일정이 없어요', style: AppTextStyles.body14.copyWith(color: AppColors.textTertiary))
