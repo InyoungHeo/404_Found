@@ -1,0 +1,198 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../data/temp_store.dart';
+import '../models/models.dart';
+
+/// 팀 데이터 Firestore 연결 (03 팀 목록, 04 팀 만들기, 05 초대 코드 참여, 06·06-1 역할).
+///
+/// Firestore 구조
+/// ```
+/// teams/{teamId}                팀 정보 (name, course, ownerId, memberIds, inviteCode, finalDueAt, createdAt)
+/// teams/{teamId}/members/{uid}  팀원 정보 (name, preferredRoles, tools, joinedAt) — 06-1에서 고른 역할
+/// users/{uid}.preferredRoles    내 기본 선호 역할 (06, 25 "선호 역할 수정")
+/// ```
+///
+/// 화면은 지금처럼 TempStore.myTeams를 보면 된다.
+/// 로그인하면 start()가 "내가 속한 팀"을 실시간으로 받아 TempStore.myTeams에 넣어 준다.
+///
+/// ⚠️ 팀 안의 업무·일정·평가는 아직 예시 데이터(TeamStore)다. 다음 단계(③)에서 연결한다.
+class TeamService {
+  TeamService._();
+
+  static final FirebaseFirestore _db = FirebaseFirestore.instance;
+  static final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  static CollectionReference<Map<String, dynamic>> get _teams => _db.collection('teams');
+
+  /// 로그인한 내 uid (로그인 안 했으면 null)
+  static String? get myUid => _auth.currentUser?.uid;
+
+  static StreamSubscription<User?>? _authSub;
+  static StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _teamsSub;
+
+  /// 앱 시작 때 한 번 부른다 (main.dart).
+  /// 로그인하면 내 팀 목록 구독을 시작하고, 로그아웃하면 목록을 비운다.
+  static void start() {
+    _authSub ??= _auth.authStateChanges().listen((user) {
+      _teamsSub?.cancel();
+      _teamsSub = null;
+      if (user == null) {
+        TempStore.myTeams.value = const [];
+        return;
+      }
+      _teamsSub = _teams
+          .where('memberIds', arrayContains: user.uid)
+          .snapshots()
+          .listen((snap) {
+        final teams = snap.docs.map((d) => Team.fromMap(d.id, d.data())).toList()
+          // 최근에 만든 팀이 위로 (createdAt이 아직 없으면 맨 위)
+          ..sort((a, b) => (b.createdAt ?? DateTime(9999)).compareTo(a.createdAt ?? DateTime(9999)));
+        TempStore.myTeams.value = teams;
+      });
+    });
+  }
+
+  /// 로그인 확인. 로그인 안 했으면 오류.
+  static User _requireUser() {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('로그인이 필요해요');
+    return user;
+  }
+
+  /// 팀원 문서에 넣을 내 이름 (프로필 이름 → Google 이름 → 이메일 앞부분)
+  static String _myDisplayName(User user) {
+    final name = TempStore.myName.value.trim();
+    if (name.isNotEmpty && name != '[이름]') return name;
+    if ((user.displayName ?? '').isNotEmpty) return user.displayName!;
+    return (user.email ?? '팀원').split('@').first;
+  }
+
+  // ───────────── 04 팀 만들기 ─────────────
+
+  /// 새 팀을 만든다. 만든 사람이 팀장이 된다.
+  /// 초대 코드는 다른 팀과 겹치지 않을 때까지 새로 뽑는다.
+  static Future<Team> createTeam({
+    required String name,
+    String? course,
+    DateTime? finalDueAt,
+  }) async {
+    final user = _requireUser();
+    final code = await _uniqueInviteCode();
+    final doc = _teams.doc(); // 새 문서 id 미리 받기
+
+    final batch = _db.batch();
+    batch.set(doc, {
+      'name': name,
+      'course': course,
+      'ownerId': user.uid,
+      'memberIds': [user.uid],
+      'inviteCode': code,
+      'finalDueAt': finalDueAt == null ? null : Timestamp.fromDate(finalDueAt),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    batch.set(doc.collection('members').doc(user.uid), _memberData(user));
+    await batch.commit();
+
+    final team = Team(
+      id: doc.id,
+      name: name,
+      course: course,
+      ownerId: user.uid,
+      memberIds: [user.uid],
+      inviteCode: code,
+      finalDueAt: finalDueAt,
+      createdAt: DateTime.now(),
+    );
+    _putInMyTeams(team);
+    return team;
+  }
+
+  /// 겹치지 않는 6자리 초대 코드 (헷갈리는 0·O·1·I 제외)
+  static Future<String> _uniqueInviteCode() async {
+    final random = Random();
+    for (var i = 0; i < 5; i++) {
+      final code = TempStore.generateInviteCode(random);
+      final same = await _teams.where('inviteCode', isEqualTo: code).limit(1).get();
+      if (same.docs.isEmpty) return code;
+    }
+    throw StateError('초대 코드를 만들지 못했어요. 다시 시도해 주세요.');
+  }
+
+  // ───────────── 05 초대 코드로 참여 ─────────────
+
+  /// 초대 코드로 팀 찾기. 없으면 null.
+  static Future<Team?> findTeamByCode(String code) async {
+    final snap = await _teams.where('inviteCode', isEqualTo: code.trim().toUpperCase()).limit(1).get();
+    if (snap.docs.isEmpty) return null;
+    final d = snap.docs.first;
+    return Team.fromMap(d.id, d.data());
+  }
+
+  /// 팀원 이름 목록 {uid: 이름} — 05 팀 정보 카드에 팀장·팀원 이름을 보여 줄 때
+  static Future<Map<String, String>> memberNames(String teamId) async {
+    final snap = await _teams.doc(teamId).collection('members').get();
+    return {for (final d in snap.docs) d.id: (d.data()['name'] as String?) ?? '팀원'};
+  }
+
+  /// 팀에 참여한다: memberIds에 나를 넣고, members에 내 정보를 만든다.
+  static Future<Team> joinTeam(Team team) async {
+    final user = _requireUser();
+    final ref = _teams.doc(team.id);
+    final batch = _db.batch();
+    batch.update(ref, {'memberIds': FieldValue.arrayUnion([user.uid])});
+    batch.set(ref.collection('members').doc(user.uid), _memberData(user), SetOptions(merge: true));
+    await batch.commit();
+
+    final joined = Team(
+      id: team.id,
+      name: team.name,
+      course: team.course,
+      ownerId: team.ownerId,
+      memberIds: {...team.memberIds, user.uid}.toList(),
+      inviteCode: team.inviteCode,
+      finalDueAt: team.finalDueAt,
+      createdAt: team.createdAt,
+    );
+    _putInMyTeams(joined);
+    return joined;
+  }
+
+  // ───────────── 06 · 06-1 역할 ─────────────
+
+  /// 06-1: 이 팀에서 맡을 역할 저장 (teams/{teamId}/members/{uid}.preferredRoles)
+  static Future<void> saveTeamRoles(String teamId, List<String> roles) async {
+    final user = _requireUser();
+    await _teams.doc(teamId).collection('members').doc(user.uid).set(
+      {'preferredRoles': roles, 'name': _myDisplayName(user)},
+      SetOptions(merge: true),
+    );
+  }
+
+  /// 06 · 25: 내 기본 선호 역할 저장 (users/{uid}.preferredRoles)
+  static Future<void> saveMyDefaultRoles(List<String> roles) async {
+    final user = _requireUser();
+    await _db.collection('users').doc(user.uid).set({'preferredRoles': roles}, SetOptions(merge: true));
+  }
+
+  // ───────────── 도우미 ─────────────
+
+  /// 팀원 문서 내용 (처음 만들 때)
+  static Map<String, dynamic> _memberData(User user) => {
+        'name': _myDisplayName(user),
+        'preferredRoles': TempStore.myRoles.value,
+        'tools': const <String>[],
+        'joinedAt': FieldValue.serverTimestamp(),
+      };
+
+  /// 실시간 목록이 도착하기 전에도 바로 보이게 내 팀 목록에 먼저 넣어 둔다.
+  static void _putInMyTeams(Team team) {
+    TempStore.myTeams.value = [
+      team,
+      ...TempStore.myTeams.value.where((t) => t.id != team.id),
+    ];
+  }
+}

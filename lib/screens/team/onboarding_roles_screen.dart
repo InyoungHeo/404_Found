@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/team_store.dart';
 import '../../data/temp_store.dart';
 import '../../router/routes.dart';
+import '../../services/team_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
@@ -62,17 +63,20 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
     if (widget.editMode) {
       // 25 마이페이지에서 수정: 기본 선호 역할을 바꾸고 돌아간다
       TeamStore.updateMyRoles(_selected.toList());
+      _saveInBackground(TeamService.saveMyDefaultRoles(_selected.toList()));
       context.pop();
       return;
     }
     if (!_isTeamMode) {
       // 06 온보딩: 기본 선호 역할로 저장하고 07로
       TempStore.myRoles.value = _selected.toList();
+      _saveInBackground(TeamService.saveMyDefaultRoles(_selected.toList()));
       context.push(Routes.onboardingSchedule);
       return;
     }
     // 06-1: 이 팀에서만 쓰는 역할로 저장
     TempStore.teamRoles[widget.teamId!] = _selected.toList();
+    _saveInBackground(TeamService.saveTeamRoles(widget.teamId!, _selected.toList()));
     // 처음 고른 역할이면 기본 선호 역할로도 기억해 둔다 (다음 팀에서 미리 체크되게)
     if (TempStore.myRoles.value.isEmpty) TempStore.myRoles.value = _selected.toList();
 
@@ -86,6 +90,15 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
       // 내 일정을 아직 안 넣었으면 07을 보여 주고, 끝나면 팀 홈으로
       context.push(Routes.onboardingScheduleThenHome);
     }
+  }
+
+  /// Firestore 저장은 화면을 기다리게 하지 않고 뒤에서 한다. 실패하면 안내만 띄운다.
+  void _saveInBackground(Future<void> save) {
+    final messenger = ScaffoldMessenger.of(context);
+    save.catchError((Object e) {
+      debugPrint('역할 저장 오류: $e');
+      messenger.showSnackBar(const SnackBar(content: Text('역할을 저장하지 못했어요. 인터넷 연결을 확인해 주세요.')));
+    });
   }
 
   @override

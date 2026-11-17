@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/team_store.dart';
+import '../../services/team_service.dart';
 import '../../data/temp_store.dart';
 import '../../models/models.dart';
 import '../../router/routes.dart';
@@ -236,7 +237,7 @@ class _TeamCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLeader = team.isLeader('me');
+    final isLeader = team.isLeader(TeamService.myUid ?? 'me');
     final parts = [
       if (team.course != null && team.course!.isNotEmpty) team.course!,
       '팀원 ${team.memberIds.length}명',
