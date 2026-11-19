@@ -1,7 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../data/team_store.dart';
+import '../data/temp_store.dart';
 import '../models/app_user.dart';
 
 class AuthService {
@@ -121,9 +124,39 @@ class AuthService {
     }, SetOptions(merge: true));
   }
 
-  /// 로그아웃
+  /// 기존 사용자가 다시 로그인했을 때 Firestore users/{uid}에서 내 정보를 불러와
+  /// 앱 메모리(TempStore)에 넣는다. (이름, 이메일, 기본 선호 역할)
+  /// → 06-1에서 역할이 미리 체크되고, 25 마이페이지에 선호 역할이 보인다.
+  static Future<void> loadMyProfile() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    final snapshot = await _firestore.collection('users').doc(user.uid).get();
+    final data = snapshot.data() ?? const <String, dynamic>{};
+    final profile = AppUser.fromMap(user.uid, data);
+
+    TempStore.myName.value = profile.name;
+    TempStore.myEmail.value = user.email ?? profile.email;
+    TempStore.myRoles.value = profile.preferredRoles;
+  }
+
+  /// 로그아웃 (25 마이페이지)
+  ///
+  /// 1. Firebase · Google 로그아웃 → 다음 로그인 때 계정 선택 창이 다시 뜬다.
+  ///    (로그아웃되면 TeamService가 알아서 팀 목록 실시간 구독을 끈다)
+  /// 2. 앱이 기억해 둔 내 정보 복사본과 팀 안 데이터를 비운다.
+  ///
+  /// ⚠️ Firestore에 저장된 내 정보·팀은 지우지 않는다. (탈퇴가 아니라 로그아웃이므로)
   static Future<void> signOut() async {
     await _auth.signOut();
-    await GoogleSignIn.instance.signOut();
+    try {
+      await _initializeGoogleSignIn(); // Google 로그아웃 전에 초기화가 필요하다
+      await GoogleSignIn.instance.signOut();
+    } catch (e) {
+      // Google 쪽 로그아웃이 실패해도 Firebase 로그아웃은 이미 끝났으니 계속 진행
+      debugPrint('Google 로그아웃 오류: $e');
+    }
+    TempStore.clear();
+    TeamStore.reset();
   }
 }
