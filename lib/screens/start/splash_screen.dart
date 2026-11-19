@@ -40,21 +40,11 @@ class _SplashScreenState extends State<SplashScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.primary,
-      body: Center(
+      body: SafeArea(
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            // 흰 타일 속 + 로고
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Icon(Icons.add_rounded, size: 44, color: AppColors.primary),
-            ),
-            const SizedBox(height: 20),
+            const Spacer(),
+            // 가운데: 앱 이름 + 한 줄 소개
             Text(
               'TeamA+',
               style: AppTextStyles.display28.copyWith(color: AppColors.textOnPrimary),
@@ -64,9 +54,43 @@ class _SplashScreenState extends State<SplashScreen> {
               '시험기간까지 챙기는 우리 팀플 매니저',
               style: AppTextStyles.caption13Medium.copyWith(color: AppColors.textOnPrimarySub),
             ),
+            const Spacer(),
+            // 아래쪽: 로딩 점 3개 + 작은 글자
+            const _LoadingDots(),
+            const SizedBox(height: 14),
+            Text(
+              'TEAMA+  ·  Team Project AI Agent',
+              style: AppTextStyles.caption12.copyWith(color: AppColors.textOnPrimarySub),
+            ),
+            const SizedBox(height: 48),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 로딩 점 3개 (첫 점만 진하게)
+class _LoadingDots extends StatelessWidget {
+  const _LoadingDots();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < 3; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.textOnPrimary.withValues(alpha: i == 0 ? 1 : 0.35),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

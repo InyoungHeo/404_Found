@@ -18,7 +18,7 @@ class ComponentGalleryScreen extends StatefulWidget {
 
 class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
   // 견본에서 눌러 볼 수 있게 상태를 몇 개 둔다.
-  final Set<String> _roles = {'데이터 분석'};
+  final Set<String> _roles = {'데이터 시각화'};
   int _segment = 0;
   bool _toggle = true;
   bool _taskDone = false;
@@ -128,7 +128,7 @@ class _ComponentGalleryScreenState extends State<ComponentGalleryScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final role in const ['데이터 분석', 'PPT 제작', '발표', '자료조사'])
+              for (final role in const ['데이터 시각화', 'PPT 제작', '발표', '자료 검색·수집'])
                 AppChip(
                   label: role,
                   selected: _roles.contains(role),
