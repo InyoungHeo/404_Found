@@ -16,6 +16,19 @@ class TempStore {
   /// 내 이름 (회원가입에서 입력)
   static final ValueNotifier<String> myName = ValueNotifier('[이름]');
 
+  /// 내 이메일 (회원가입에서 입력)
+  static final ValueNotifier<String> myEmail = ValueNotifier('');
+
+  // ── 마이페이지(25) 설정 ──
+  /// 일정 내용 공개 (끄면 팀원에게 "내용 비공개")
+  static final ValueNotifier<bool> showEventDetails = ValueNotifier(false);
+
+  /// 마감 리마인드 받기 (D-3 · D-1 · 당일 · 지연)
+  static final ValueNotifier<bool> remindDeadline = ValueNotifier(true);
+
+  /// 팀 변경 · 피드백 알림 받기
+  static final ValueNotifier<bool> notifyTeamChanges = ValueNotifier(true);
+
   /// 내 선호 역할 (06)
   static final ValueNotifier<List<String>> myRoles = ValueNotifier(const []);
 
@@ -35,6 +48,14 @@ class TempStore {
   static bool get hasMySchedule =>
       myWeeklyCells.value.isNotEmpty || myPeriods.value.isNotEmpty;
 
+  /// 팀 id로 내 팀 찾기 (없으면 null)
+  static Team? teamById(String teamId) {
+    for (final team in myTeams.value) {
+      if (team.id == teamId) return team;
+    }
+    return null;
+  }
+
   /// 팀 id로 팀 이름 찾기 (없으면 '팀')
   static String teamName(String teamId) {
     for (final team in [...myTeams.value, sampleTeam]) {
@@ -42,9 +63,6 @@ class TempStore {
     }
     return '팀';
   }
-
-  /// 오늘 마감 업무 수 (03-1 위쪽 카드) — 업무 기능을 만들면 실제 값으로 바뀐다
-  static int todayDueCount = 1;
 
   /// 예시 팀원 이름 (uid → 이름)
   static const Map<String, String> memberNames = {

@@ -56,7 +56,9 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: Routes.onboardingRoles,
-      builder: (context, state) => const OnboardingRolesScreen(),
+      // ?edit=1 이면 마이페이지에서 들어온 수정 모드
+      builder: (context, state) =>
+          OnboardingRolesScreen(editMode: state.uri.queryParameters['edit'] == '1'),
     ),
     // 06-1: 팀을 만들거나 참여할 때마다 이 팀에서 맡을 역할 확인
     // 주의: '/teams/new', '/teams/join'이 위에 있어서 먼저 찾아진다.
@@ -70,6 +72,7 @@ final appRouter = GoRouter(
       // ?next=home 이면 끝난 뒤 팀 홈으로, 아니면 팀 목록으로
       builder: (context, state) => OnboardingScheduleScreen(
         goHomeAfter: state.uri.queryParameters['next'] == 'home',
+        editMode: state.uri.queryParameters['edit'] == '1',
       ),
     ),
 
@@ -88,11 +91,20 @@ final appRouter = GoRouter(
         ]),
         // 2. AI
         StatefulShellBranch(routes: [
-          GoRoute(path: Routes.ai, builder: (context, state) => const AiAssistantScreen()),
+          GoRoute(
+            path: Routes.ai,
+            // ?ask=meeting 이면 들어오자마자 회의 시간을 찾아 준다
+            builder: (context, state) => AiAssistantScreen(ask: state.uri.queryParameters['ask']),
+          ),
         ]),
         // 3. 일정
         StatefulShellBranch(routes: [
-          GoRoute(path: Routes.schedule, builder: (context, state) => const CalendarScreen()),
+          GoRoute(
+            path: Routes.schedule,
+            // ?date=2026-10-26 이면 그 날짜를 고른 채로 연다
+            builder: (context, state) =>
+                CalendarScreen(date: DateTime.tryParse(state.uri.queryParameters['date'] ?? '')),
+          ),
         ]),
         // 4. 지표 (17~19는 지표 탭 안에서 열려 하단 탭이 그대로 보인다)
         StatefulShellBranch(routes: [
@@ -130,17 +142,28 @@ final appRouter = GoRouter(
         ),
         GoRoute(
           path: 'evaluate',
-          builder: (context, state) => EvaluationProgressScreen(taskId: _id(state, 'taskId')),
+          builder: (context, state) => EvaluationProgressScreen(
+            taskId: _id(state, 'taskId'),
+            version: int.tryParse(state.uri.queryParameters['v'] ?? ''),
+          ),
         ),
         GoRoute(
           path: 'result',
-          builder: (context, state) => EvaluationResultScreen(taskId: _id(state, 'taskId')),
+          // ?v=1 이면 v1 평가 결과
+          builder: (context, state) => EvaluationResultScreen(
+            taskId: _id(state, 'taskId'),
+            version: int.tryParse(state.uri.queryParameters['v'] ?? ''),
+          ),
         ),
       ],
     ),
 
     // ── 4. 일정 · AI (전체 화면) ──
-    GoRoute(path: Routes.eventNew, builder: (context, state) => const EventFormScreen()),
+    GoRoute(
+      path: Routes.eventNew,
+      builder: (context, state) =>
+          EventFormScreen(date: DateTime.tryParse(state.uri.queryParameters['date'] ?? '')),
+    ),
     GoRoute(
       path: '/schedule/:eventId',
       builder: (context, state) => EventDetailScreen(eventId: _id(state, 'eventId')),
@@ -153,7 +176,16 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: Routes.aiSuggestion,
-      builder: (context, state) => const AiSuggestionScreen(),
+      // 24는 바텀시트 모양이라 뒤 화면(팀 홈)이 비쳐 보이게 투명한 페이지로 연다.
+      pageBuilder: (context, state) => CustomTransitionPage(
+        key: state.pageKey,
+        opaque: false,
+        barrierDismissible: false, // 막(어두운 부분)을 누르면 닫히는 건 화면 안에서 처리
+        barrierColor: Colors.transparent,
+        child: const AiSuggestionScreen(),
+        transitionsBuilder: (context, animation, secondary, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
     ),
 
     // ── 5. 기타 ──

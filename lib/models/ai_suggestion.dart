@@ -10,6 +10,7 @@ class SuggestionChange {
     required this.label,
     required this.before,
     required this.after,
+    this.value,
   });
 
   /// 바뀌는 업무 필드 이름 (예: assigneeId, dueAt)
@@ -24,12 +25,18 @@ class SuggestionChange {
   /// 제안 값 (화면 표시용 글자)
   final String after;
 
+  /// 승인하면 실제로 저장할 값 (글자로 저장).
+  /// - assigneeId: 팀원 uid (예: 'b')
+  /// - dueAt: 날짜 시각 (예: '2026-10-27T23:59:00')
+  final String? value;
+
   factory SuggestionChange.fromMap(Map<String, dynamic> map) {
     return SuggestionChange(
       field: map['field'] as String? ?? '',
       label: map['label'] as String? ?? '',
       before: map['before'] as String? ?? '',
       after: map['after'] as String? ?? '',
+      value: map['value'] as String?,
     );
   }
 
@@ -38,6 +45,7 @@ class SuggestionChange {
         'label': label,
         'before': before,
         'after': after,
+        'value': value,
       };
 }
 

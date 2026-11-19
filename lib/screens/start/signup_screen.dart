@@ -3,17 +3,14 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/temp_store.dart';
 import '../../router/routes.dart';
+import '../../services/auth_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/validators.dart';
 import '../../widgets/widgets.dart';
-import 'auth_widgets.dart';
 
-/// 02 회원가입 (피그마 화면 02)
-///
-/// 지금은 화면과 입력 확인까지만 동작한다.
-/// TODO(묶음 B): 가입하기 → Firebase 계정 만들기 + users 문서 저장, 중복 확인 → 실제 확인
+/// 02 회원가입 → TeamA+ 프로필 설정
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
 
@@ -24,57 +21,74 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
-  final _password = TextEditingController();
-  final _confirm = TextEditingController();
 
-  bool _agreeTerms = false; // (필수) 서비스 이용약관
-  bool _agreePrivacy = false; // (필수) 개인정보 수집·이용
+  bool _agreeTerms = false;
+  bool _agreePrivacy = false;
 
   String? _nameError;
-  String? _emailError;
-  String? _passwordError;
-  String? _confirmError;
   bool _showAgreeError = false;
+  bool _isLoading = false;
 
   bool get _agreeAll => _agreeTerms && _agreePrivacy;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Google 계정 정보를 기본값으로 가져오기
+    final user = AuthService.currentUser;
+
+    _name.text = user?.displayName ?? '';
+    _email.text = user?.email ?? '';
+  }
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
-    _password.dispose();
-    _confirm.dispose();
     super.dispose();
   }
 
-  void _checkDuplicate() {
-    final error = validateEmail(_email.text);
-    setState(() => _emailError = error);
-    if (error != null) return;
-    // TODO(묶음 B): Firebase에서 이미 가입한 이메일인지 확인
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('중복 확인은 Firebase 연결 후에 동작해요')),
-    );
-  }
-
-  void _signup() {
+  /// TeamA+ 프로필 등록
+  Future<void> _signup() async {
     setState(() {
       _nameError = validateRequired(_name.text, '이름');
-      _emailError = validateEmail(_email.text);
-      _passwordError = validateNewPassword(_password.text);
-      _confirmError = validatePasswordConfirm(_password.text, _confirm.text);
       _showAgreeError = !_agreeAll;
     });
-    final hasError = _nameError != null ||
-        _emailError != null ||
-        _passwordError != null ||
-        _confirmError != null ||
-        _showAgreeError;
-    if (hasError) return;
 
-    // TODO(묶음 B): Firebase 계정 만들기
-    TempStore.myName.value = _name.text.trim();
-    context.go(Routes.onboardingRoles);
+    if (_nameError != null || _showAgreeError) return;
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      // Firestore에 TeamA+ 이름 저장
+      await AuthService.completeProfile(name: _name.text.trim());
+
+      if (!mounted) return;
+
+      // 앱 내부 임시 데이터 갱신
+      TempStore.myName.value = _name.text.trim();
+      TempStore.myEmail.value = _email.text.trim();
+
+      // 처음 가입한 사람은 06 선호 역할 → 07 내 일정 → 03 팀 목록 순서로 (온보딩은 가입 직후 한 번)
+      context.go(Routes.onboardingRoles);
+    } catch (e) {
+      debugPrint('프로필 등록 오류: $e');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('프로필 등록에 실패했어요. 다시 시도해 주세요.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -90,39 +104,29 @@ class _SignupScreenState extends State<SignupScreen> {
                 Text('반가워요!\nTeamA+을 시작해요', style: AppTextStyles.display28),
                 const SizedBox(height: 6),
                 Text(
-                  '학교 이메일로 가입하면 팀원을 찾기 쉬워요',
-                  style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
+                  '팀원에게 표시될 프로필을 설정해 주세요',
+                  style: AppTextStyles.body14.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 14),
+
+                // TeamA+ 이름: Google 이름을 기본값으로 제공
                 AppInput(
                   label: '이름',
                   hint: '팀원에게 보일 이름',
                   controller: _name,
                   errorText: _nameError,
                 ),
+
                 const SizedBox(height: 14),
-                _EmailWithCheck(
-                  controller: _email,
-                  errorText: _emailError,
-                  onCheck: _checkDuplicate,
-                ),
+
+                // Google 이메일: 자동 입력, 수정 불가
+                _EmailDisplay(controller: _email),
+
                 const SizedBox(height: 14),
-                AppInput(
-                  label: '비밀번호',
-                  hint: '8자 이상, 영문·숫자 포함',
-                  controller: _password,
-                  obscureText: true,
-                  errorText: _passwordError,
-                ),
-                const SizedBox(height: 14),
-                AppInput(
-                  label: '비밀번호 확인',
-                  hint: '한 번 더 입력해 주세요',
-                  controller: _confirm,
-                  obscureText: true,
-                  errorText: _confirmError,
-                ),
-                const SizedBox(height: 14),
+
+                // 약관 동의
                 _TermsBox(
                   agreeTerms: _agreeTerms,
                   agreePrivacy: _agreePrivacy,
@@ -130,33 +134,35 @@ class _SignupScreenState extends State<SignupScreen> {
                     _agreeTerms = v;
                     _agreePrivacy = v;
                   }),
-                  onTerms: (v) => setState(() => _agreeTerms = v),
-                  onPrivacy: (v) => setState(() => _agreePrivacy = v),
+                  onTerms: (v) => setState(() {
+                    _agreeTerms = v;
+                  }),
+                  onPrivacy: (v) => setState(() {
+                    _agreePrivacy = v;
+                  }),
                 ),
+
                 if (_showAgreeError && !_agreeAll) ...[
                   const SizedBox(height: 6),
                   Text(
                     '필수 약관에 동의해 주세요',
-                    style: AppTextStyles.caption12.copyWith(color: AppColors.alert),
+                    style: AppTextStyles.caption12.copyWith(
+                      color: AppColors.alert,
+                    ),
                   ),
                 ],
               ],
             ),
           ),
+
           SafeArea(
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-              child: Column(
-                children: [
-                  AppButton(label: '가입하기', onPressed: _signup, expand: true),
-                  const SizedBox(height: AppSpacing.gap),
-                  AuthBottomLink(
-                    question: '이미 계정이 있나요?',
-                    action: '로그인',
-                    onTap: () => context.pop(),
-                  ),
-                ],
+              child: AppButton(
+                label: _isLoading ? '저장 중...' : '프로필 설정 완료',
+                onPressed: _isLoading ? null : _signup,
+                expand: true,
               ),
             ),
           ),
@@ -166,55 +172,31 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 }
 
-/// 이메일 입력칸 + 오른쪽 "중복 확인" 버튼
-class _EmailWithCheck extends StatelessWidget {
-  const _EmailWithCheck({
-    required this.controller,
-    required this.errorText,
-    required this.onCheck,
-  });
+/// Google 이메일 표시 (수정 불가)
+class _EmailDisplay extends StatelessWidget {
+  const _EmailDisplay({required this.controller});
 
   final TextEditingController controller;
-  final String? errorText;
-  final VoidCallback onCheck;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('이메일', style: AppTextStyles.caption13Medium),
+        Text('Google 계정 이메일', style: AppTextStyles.caption13Medium),
         const SizedBox(height: 6),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                keyboardType: TextInputType.emailAddress,
-                style: AppTextStyles.body15,
-                decoration: InputDecoration(
-                  hintText: 'example@school.ac.kr',
-                  errorText: errorText,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Material(
-              color: AppColors.tint,
+        TextField(
+          controller: controller,
+          readOnly: true,
+          style: AppTextStyles.body15.copyWith(color: AppColors.textSecondary),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: AppColors.background,
+            suffixIcon: const Icon(Icons.lock_outline),
+            border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.input),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onCheck,
-                child: Container(
-                  height: 52,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  child: Text('중복 확인', style: AppTextStyles.caption13Medium),
-                ),
-              ),
             ),
-          ],
+          ),
         ),
       ],
     );
@@ -263,8 +245,16 @@ class _TermsBox extends StatelessWidget {
             ),
           ),
           const Divider(),
-          _TermRow(label: '(필수) 서비스 이용약관', value: agreeTerms, onChanged: onTerms),
-          _TermRow(label: '(필수) 개인정보 수집·이용', value: agreePrivacy, onChanged: onPrivacy),
+          _TermRow(
+            label: '(필수) 서비스 이용약관',
+            value: agreeTerms,
+            onChanged: onTerms,
+          ),
+          _TermRow(
+            label: '(필수) 개인정보 수집·이용',
+            value: agreePrivacy,
+            onChanged: onPrivacy,
+          ),
         ],
       ),
     );
@@ -272,7 +262,11 @@ class _TermsBox extends StatelessWidget {
 }
 
 class _TermRow extends StatelessWidget {
-  const _TermRow({required this.label, required this.value, required this.onChanged});
+  const _TermRow({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
 
   final String label;
   final bool value;
@@ -289,19 +283,24 @@ class _TermRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
+              style: AppTextStyles.body14.copyWith(
+                color: AppColors.textSecondary,
+              ),
             ),
           ),
           InkWell(
-            // TODO: 약관 내용 화면 (필요하면 추가)
-            onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('약관 내용은 준비 중이에요')),
-            ),
+            onTap: () {
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(const SnackBar(content: Text('약관 내용은 준비 중이에요')));
+            },
             child: Padding(
               padding: const EdgeInsets.all(6),
               child: Text(
                 '보기',
-                style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+                style: AppTextStyles.caption12.copyWith(
+                  color: AppColors.textTertiary,
+                ),
               ),
             ),
           ),

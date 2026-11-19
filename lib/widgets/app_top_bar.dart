@@ -23,10 +23,12 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   const AppTopBar({
     super.key,
     this.title,
+    this.subtitle,
     this.actionText,
     this.onAction,
     this.onBack,
     this.showBack = true,
+    this.onMore,
     this.backgroundColor = AppColors.background,
   }) : leadingText = null;
 
@@ -34,6 +36,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   const AppTopBar.cancel({
     super.key,
     this.title,
+    this.subtitle,
     this.actionText,
     this.onAction,
     VoidCallback? onCancel,
@@ -41,14 +44,21 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.backgroundColor = AppColors.background,
   })  : leadingText = cancelText,
         onBack = onCancel,
+        onMore = null,
         showBack = true;
 
   /// 가운데 제목 (없으면 null)
   final String? title;
 
+  /// 제목 아래 작은 글자 (예: 과제물 화면의 업무 이름). 없으면 null
+  final String? subtitle;
+
   /// 오른쪽 글자 버튼 (예: "수정", "모두 읽음")
   final String? actionText;
   final VoidCallback? onAction;
+
+  /// 오른쪽 끝 "···" 버튼을 눌렀을 때 할 일 (null이면 버튼 없음). 예: 업무 상세(11)의 삭제 메뉴
+  final VoidCallback? onMore;
 
   /// 왼쪽 버튼을 눌렀을 때 할 일. null이면 이전 화면으로 돌아간다.
   final VoidCallback? onBack;
@@ -109,20 +119,35 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
                   child: Align(alignment: Alignment.centerLeft, child: leading),
                 ),
                 Expanded(
-                  child: Text(
-                    title ?? '',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.heading16,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        title ?? '',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.heading16,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (subtitle != null)
+                        Text(
+                          subtitle!,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
                   ),
                 ),
                 SizedBox(
                   width: 96,
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: actionText == null
-                        ? null
-                        : TextButton(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (actionText != null)
+                          Flexible(
+                            child: TextButton(
                             onPressed: onAction,
                             style: TextButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -139,6 +164,17 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
                               ),
                             ),
                           ),
+                          ),
+                        if (onMore != null)
+                          IconButton(
+                            onPressed: onMore,
+                            tooltip: '더 보기',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.more_horiz_rounded, size: 22),
+                            color: AppColors.textSecondary,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ],

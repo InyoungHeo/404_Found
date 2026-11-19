@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/team_store.dart';
 import '../../data/temp_store.dart';
 import '../../router/routes.dart';
+import '../../services/team_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
@@ -19,10 +21,13 @@ import 'onboarding_widgets.dart';
 /// 마이페이지(25)의 "선호 역할 수정"에서도 06을 연다.
 /// TODO(묶음 B): 06 → users/{uid}.preferredRoles, 06-1 → projects/{id}/members/{uid}.skills 저장
 class OnboardingRolesScreen extends StatefulWidget {
-  const OnboardingRolesScreen({super.key, this.teamId});
+  const OnboardingRolesScreen({super.key, this.teamId, this.editMode = false});
 
   /// 06-1일 때 역할을 정할 팀 id (06 온보딩이면 null)
   final String? teamId;
+
+  /// true: 25 마이페이지 "선호 역할 수정"으로 들어온 경우 — 저장하면 마이페이지로 돌아간다
+  final bool editMode;
 
   /// 역할 묶음 (피그마 06과 같은 순서)
   static const Map<String, List<String>> roleGroups = {
@@ -55,16 +60,29 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
   }
 
   void _next() {
+    if (widget.editMode) {
+      // 25 마이페이지에서 수정: 기본 선호 역할을 바꾸고 돌아간다
+      TeamStore.updateMyRoles(_selected.toList());
+      _saveInBackground(TeamService.saveMyDefaultRoles(_selected.toList()));
+      context.pop();
+      return;
+    }
     if (!_isTeamMode) {
       // 06 온보딩: 기본 선호 역할로 저장하고 07로
       TempStore.myRoles.value = _selected.toList();
+      _saveInBackground(TeamService.saveMyDefaultRoles(_selected.toList()));
       context.push(Routes.onboardingSchedule);
       return;
     }
     // 06-1: 이 팀에서만 쓰는 역할로 저장
     TempStore.teamRoles[widget.teamId!] = _selected.toList();
+    _saveInBackground(TeamService.saveTeamRoles(widget.teamId!, _selected.toList()));
     // 처음 고른 역할이면 기본 선호 역할로도 기억해 둔다 (다음 팀에서 미리 체크되게)
     if (TempStore.myRoles.value.isEmpty) TempStore.myRoles.value = _selected.toList();
+
+    // 방금 만들거나 참여한 팀을 "지금 보는 팀"으로 정한다 (08 팀 홈에 이 팀이 보이게)
+    final team = TempStore.teamById(widget.teamId!);
+    if (team != null) TeamStore.openTeam(team);
 
     if (TempStore.hasMySchedule) {
       context.go(Routes.home);
@@ -74,12 +92,23 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
     }
   }
 
+  /// Firestore 저장은 화면을 기다리게 하지 않고 뒤에서 한다. 실패하면 안내만 띄운다.
+  void _saveInBackground(Future<void> save) {
+    final messenger = ScaffoldMessenger.of(context);
+    save.catchError((Object e) {
+      debugPrint('역할 저장 오류: $e');
+      messenger.showSnackBar(const SnackBar(content: Text('역할을 저장하지 못했어요. 인터넷 연결을 확인해 주세요.')));
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final teamName = _isTeamMode ? TempStore.teamName(widget.teamId!) : null;
 
     return Scaffold(
-      appBar: _isTeamMode
+      appBar: widget.editMode
+          ? const AppTopBar(title: '선호 역할 수정')
+          : _isTeamMode
           ? const AppTopBar()
           : AppTopBar(
               actionText: '건너뛰기',
@@ -87,7 +116,7 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
             ),
       body: Column(
         children: [
-          if (!_isTeamMode) const OnboardingProgress(step: 1),
+          if (!_isTeamMode && !widget.editMode) const OnboardingProgress(step: 1),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
@@ -135,7 +164,7 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
               child: AppButton(
-                label: _isTeamMode ? '이대로 시작하기' : '다음',
+                label: widget.editMode ? '저장' : (_isTeamMode ? '이대로 시작하기' : '다음'),
                 onPressed: _next,
                 expand: true,
               ),

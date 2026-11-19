@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../data/temp_store.dart';
 import '../../models/models.dart';
 import '../../router/routes.dart';
+import '../../services/team_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -16,7 +16,7 @@ import '../../widgets/widgets.dart';
 ///
 /// 팀 이름·과목명·최종 마감일을 넣고 "팀 만들기"를 누르면
 /// 초대 코드 카드가 나타나고, 버튼이 "다음"(→ 06-1 이 팀에서 맡을 역할)으로 바뀐다.
-/// TODO(묶음 B): TempStore 대신 Firestore teams 문서 만들기 (초대 코드 중복 확인 포함)
+/// 팀은 Firestore teams/{teamId}에 저장된다 (TeamService.createTeam, 초대 코드 중복 확인 포함).
 class TeamCreateScreen extends StatefulWidget {
   const TeamCreateScreen({super.key});
 
@@ -33,6 +33,9 @@ class _TeamCreateScreenState extends State<TeamCreateScreen> {
 
   /// 만든 팀 (만들기 전에는 null)
   Team? _created;
+
+  /// 저장 중이면 true (버튼을 두 번 누르지 못하게)
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -57,17 +60,29 @@ class _TeamCreateScreenState extends State<TeamCreateScreen> {
     });
   }
 
-  void _create() {
+  Future<void> _create() async {
     setState(() => _nameError = validateRequired(_name.text, '팀 이름'));
-    if (_nameError != null) return;
+    if (_nameError != null || _saving) return;
 
     FocusScope.of(context).unfocus(); // 키보드 내리기
-    final team = TempStore.createTeam(
-      name: _name.text.trim(),
-      course: _course.text.trim().isEmpty ? null : _course.text.trim(),
-      finalDueAt: _due,
-    );
-    setState(() => _created = team);
+    setState(() => _saving = true);
+    try {
+      final team = await TeamService.createTeam(
+        name: _name.text.trim(),
+        course: _course.text.trim().isEmpty ? null : _course.text.trim(),
+        finalDueAt: _due,
+      );
+      if (!mounted) return;
+      setState(() => _created = team);
+    } catch (e) {
+      debugPrint('팀 만들기 오류: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('팀을 만들지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _copyCode() async {
@@ -128,9 +143,12 @@ class _TeamCreateScreenState extends State<TeamCreateScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
               child: created == null
-                  ? AppButton(label: '팀 만들기', onPressed: _create, expand: true)
-                  // 다음: 06-1 이 팀에서 맡을 역할 확인
-                  // TODO(묶음 B): 만든 팀을 "지금 보는 팀"으로 정한 뒤 이동
+                  ? AppButton(
+                      label: _saving ? '만드는 중...' : '팀 만들기',
+                      onPressed: _saving ? null : _create,
+                      expand: true,
+                    )
+                  // 다음: 06-1 이 팀에서 맡을 역할 확인 (06-1에서 이 팀을 "지금 보는 팀"으로 정한다)
                   : AppButton(
                       label: '다음',
                       onPressed: () => context.push(Routes.teamRoles(created.id)),

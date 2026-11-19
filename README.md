@@ -31,6 +31,8 @@
 
 ### 5. 보안 규칙
 - API 키, 비밀번호, 개인정보를 GitHub에 올리지 않는다.
+  - 예외: Firebase 앱 설정 파일(`android/app/google-services.json`, `lib/firebase_options.dart`)은 앱 안에 들어가는 공개용 값이라 올린다. 대신 Firebase 콘솔의 보안 규칙으로 데이터를 지킨다.
+  - Gemini API 키처럼 진짜 비밀 키는 절대 올리지 않는다 (Cloud Functions의 Secret Manager 사용).
 
 ---
 
@@ -51,6 +53,10 @@ flutter run                  # 에뮬레이터에서 실행
 - 앱을 켜면 00 스플래시 → 01 로그인 순서로 나온다.
 - 로그인 화면의 **로고를 길게 누르면** 공통 부품 견본(개발용) 화면이 나온다.
 - Firebase 연결 전까지는 `lib/data/temp_store.dart`(임시 저장소)에 데이터를 잠깐 저장한다. 앱을 끄면 사라진다.
+- 08 팀 홈부터는 `lib/data/team_store.dart`의 예시 데이터(업무 16개, 팀원 3명, 10월 일정)를 보여 준다. 날짜는 피그마와 같게 **10/21 (수)** 로 고정해 두었다 (`TeamStore.today`).
+- 과제물 올리기는 아직 실제 파일을 고르지 않고 예시 PDF가 올라간 것처럼 처리한다. AI 평가도 예시 점수를 만든다. (Firebase 연결 후 file_picker + Storage, Cloud Function + Gemini로 교체)
+- 25 마이페이지의 "선호 역할 수정"·내 일정 "수정"은 06·07 화면을 수정 모드(`?edit=1`)로 다시 연다. 알림(26)은 예시 알림 + 앱 안에서 승인·평가·기준 변경을 하면 새로 생긴다.
+- AI 도우미(23)는 요청 글의 낱말(회의·역할·요약)을 보고 정해진 답을 만든다. AI 제안 승인(24)은 **팀장만** 할 수 있어서, 예시 팀(팀장 = 팀원 C)에서는 승인 버튼이 흐리다. 04에서 직접 만든 팀으로 들어가면 내가 팀장이라 승인해 볼 수 있다.
 
 ## 폴더 구조
 
@@ -70,6 +76,14 @@ lib/
     main_shell.dart      하단 탭 틀
   models/              데이터 모델 (Firestore 구조 초안)
   data/                임시 저장소 (묶음 B에서 Firestore로 교체)
+    temp_store.dart      시작·팀 참여(00~07)에서 입력한 값
+    team_store.dart      팀 안 데이터(08~26): 팀원·업무·일정·과제물·AI 제안
+    sample_team_data.dart 피그마 숫자와 맞춘 예시 데이터 (오늘 = 10/21)
+  logic/               계산 규칙
+    task_logic.dart      진행률, 마감 배지, 이번 주 달력, 담당자 추천
+    evaluation_logic.dart 평가 점수 표시, 지난 버전 대비, 피드백 수, 예시 평가 만들기
+    metrics_logic.dart   마감 준수율, 팀원별 AI 평균, 종합 점수 (평가지표 16~19)
+    schedule_logic.dart  한 달 달력, 일정 겹침, 회의 시간 후보 찾기 (20~23)
   utils/               입력 확인 규칙, 날짜 표시
   screens/             화면 (기능별 폴더)
     common/              임시 빈 화면 틀 (PlaceholderScreen)
@@ -91,7 +105,7 @@ test/                  계산 규칙 테스트
 
 ## 화면 번호 ↔ 파일
 
-00~07은 화면 완성(기능은 Firebase 연결 후), 08~26은 아직 **빈 화면(PlaceholderScreen)** 이다. 맡은 화면 파일을 열어 피그마 같은 번호 화면을 보고 내용을 채운다.
+00~26 모든 화면을 만들었다 (기능은 Firebase 연결 전이라 예시 데이터로 동작). 피그마와 같은 번호의 화면 파일을 열어 고치면 된다.
 피그마 화면 33개 중 상태 화면(03-1, 12-1, 12-2)은 같은 파일에서 처리하고, 예시 시안(10-A, 13-A)은 만들지 않는다.
 
 | 번호 | 화면 | 파일 | 주소 |

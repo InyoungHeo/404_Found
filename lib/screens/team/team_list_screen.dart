@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/team_store.dart';
+import '../../services/team_service.dart';
 import '../../data/temp_store.dart';
 import '../../models/models.dart';
 import '../../router/routes.dart';
@@ -202,9 +204,9 @@ class _TeamsBody extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                TempStore.todayDueCount == 0
+                _todayDueCount() == 0
                     ? '오늘 마감이\n없어요'
-                    : '오늘 마감이\n${TempStore.todayDueCount}개 있어요',
+                    : '오늘 마감이\n${_todayDueCount()}개 있어요',
                 style: AppTextStyles.title22.copyWith(color: AppColors.textOnPrimary),
               ),
             ],
@@ -235,7 +237,7 @@ class _TeamCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLeader = team.isLeader('me');
+    final isLeader = team.isLeader(TeamService.myUid ?? 'me');
     final parts = [
       if (team.course != null && team.course!.isNotEmpty) team.course!,
       '팀원 ${team.memberIds.length}명',
@@ -246,8 +248,11 @@ class _TeamCard extends StatelessWidget {
 
     return AppCard(
       shadow: false,
-      // TODO(묶음 B): 고른 팀을 "지금 보는 팀"으로 저장한 뒤 이동
-      onTap: () => context.go(Routes.home),
+      // 고른 팀을 "지금 보는 팀"으로 정하고 팀 홈(08)으로
+      onTap: () {
+        TeamStore.openTeam(team);
+        context.go(Routes.home);
+      },
       child: Row(
         children: [
           Container(
@@ -365,3 +370,9 @@ class _InviteCodeFieldState extends State<_InviteCodeField> {
     );
   }
 }
+
+/// 오늘 마감인 내 업무 수 (03-1 남색 카드)
+int _todayDueCount() => TeamStore.tasks.value
+    .where((t) =>
+        t.assigneeId == TeamStore.myUid && !t.isDone && isSameDay(t.dueAt, TeamStore.today))
+    .length;

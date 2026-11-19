@@ -19,6 +19,8 @@ class Routes {
   static String teamRoles(String teamId) => '/teams/$teamId/roles'; // 06-1 이 팀에서 맡을 역할
   static const onboardingSchedule = '/onboarding/schedule'; // 07 온보딩 · 내 일정
   static const onboardingScheduleThenHome = '/onboarding/schedule?next=home'; // 07 (끝나면 팀 홈)
+  static const editRoles = '/onboarding/roles?edit=1'; // 06 수정 모드 (25 "선호 역할 수정")
+  static const editSchedule = '/onboarding/schedule?edit=1'; // 07 수정 모드 (25 내 일정 "수정")
 
   // ── 하단 탭 5개 ──
   static const home = '/home'; // 08 팀 홈 (탭: 홈)
@@ -27,14 +29,24 @@ class Routes {
   static const schedule = '/schedule'; // 20 일정 (탭: 일정)
   static const metrics = '/metrics'; // 16 나의 평가 지표 (탭: 지표)
 
+  /// 20 일정 탭을 그 날짜가 선택된 채로 연다 (예: AI가 잡은 회의 날짜)
+  static String scheduleOn(DateTime date) => '/schedule?date=${_ymd(date)}';
+
+  /// 23 AI 도우미 탭을 열면서 바로 물어본다. ask: 'meeting'(회의 잡기)
+  static String aiAsk(String ask) => '/ai?ask=$ask';
+
   // ── 2. 업무 · 과제 평가 ──
   static const taskNew = '/tasks/new'; // 10 새 업무
   static String taskDetail(String taskId) => '/tasks/$taskId'; // 11 업무 상세
   static String taskEdit(String taskId) => '/tasks/$taskId/edit'; // 10 업무 수정
   static String submission(String taskId) => '/tasks/$taskId/submission'; // 12 과제물
   static String criteria(String taskId) => '/tasks/$taskId/criteria'; // 13 평가 기준
-  static String evaluate(String taskId) => '/tasks/$taskId/evaluate'; // 14 AI 평가 중
-  static String evaluationResult(String taskId) => '/tasks/$taskId/result'; // 15 AI 평가 결과
+  // 14 AI 평가 중. version = 평가할 과제물 버전 (없으면 최신)
+  static String evaluate(String taskId, {int? version}) =>
+      version == null ? '/tasks/$taskId/evaluate' : '/tasks/$taskId/evaluate?v=$version';
+  // 15 AI 평가 결과. version을 주면 그 과제물 버전의 평가를, 없으면 최신 평가를 보여 준다.
+  static String evaluationResult(String taskId, {int? version}) =>
+      version == null ? '/tasks/$taskId/result' : '/tasks/$taskId/result?v=$version';
 
   // ── 3. 평가지표 (지표 탭 안) ──
   static const deadlineRate = '/metrics/deadline'; // 17 팀원별 마감 준수율
@@ -43,6 +55,7 @@ class Routes {
 
   // ── 4. 일정 · AI ──
   static const eventNew = '/schedule/new'; // 22 일정 추가
+  static String eventNewOn(DateTime date) => '/schedule/new?date=${_ymd(date)}'; // 22 (그 날짜로)
   static String eventDetail(String eventId) => '/schedule/$eventId'; // 21 일정 상세
   static String eventEdit(String eventId) => '/schedule/$eventId/edit'; // 22 일정 수정
   static const aiSuggestion = '/ai/suggestion'; // 24 AI 제안 승인
@@ -57,4 +70,8 @@ class Routes {
 
   /// 실제 데이터가 붙기 전, 빈 화면끼리 이동할 때 쓰는 예시 id
   static const sampleId = 'sample';
+
+  /// 2026-10-21 모양 (주소에 날짜를 넣을 때)
+  static String _ymd(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }

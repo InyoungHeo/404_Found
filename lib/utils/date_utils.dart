@@ -37,3 +37,18 @@ String dDayLabel(DateTime due, {DateTime? today}) {
   if (diff == 0) return 'D-day';
   return 'D+${-diff}';
 }
+
+/// "18:00" (시:분, 두 자리)
+String formatTime(DateTime date) {
+  final h = date.hour.toString().padLeft(2, '0');
+  final m = date.minute.toString().padLeft(2, '0');
+  return '$h:$m';
+}
+
+/// "10/26 (월) 23:59"
+String formatMonthDayWeekdayTime(DateTime date) =>
+    '${formatMonthDayWeekday(date)} ${formatTime(date)}';
+
+/// 두 날짜가 같은 날인지 (시·분은 무시)
+bool isSameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;

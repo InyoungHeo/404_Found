@@ -1,22 +1,406 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
-import '../common/placeholder_screen.dart';
+import '../../data/team_store.dart';
+import '../../logic/task_logic.dart';
+import '../../models/models.dart';
+import '../../theme/app_colors.dart';
+import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
+import '../../utils/date_utils.dart';
+import '../../widgets/widgets.dart';
 
 /// 10 새 업무 · 수정 (피그마 화면 10)
 ///
-/// ⚠️ 아직 빈 화면이다. 피그마 10번 화면을 보고 내용을 채운다.
-class TaskFormScreen extends StatelessWidget {
+/// - taskId가 없으면 "새 업무", 있으면 그 업무를 불러와 "업무 수정"
+/// - 담당자 카드 3장 (팀원별 남은 업무 수 표시)
+/// - "AI 추천 받기": 선호 역할 · 남은 업무 수 · 마감날 일정을 보고 담당자를 추천
+///   (지금은 규칙 계산, Firebase 연결 후 Cloud Function + Gemini로 바꿀 자리)
+/// - 마감일, 리마인드 (D-3 · D-1 · 당일 · 지연 — 완료 전까지만)
+class TaskFormScreen extends StatefulWidget {
   const TaskFormScreen({super.key, this.taskId});
 
-  /// 업무 id (null이면 새 업무)
+  /// 수정할 업무 id (새 업무면 null)
   final String? taskId;
 
   @override
+  State<TaskFormScreen> createState() => _TaskFormScreenState();
+}
+
+class _TaskFormScreenState extends State<TaskFormScreen> {
+  final _title = TextEditingController();
+  final _description = TextEditingController();
+
+  /// 마감일 입력칸에 보여 줄 글자 (예: 2026-10-26)
+  final _dueText = TextEditingController();
+
+  /// 수정 중인 원래 업무 (새 업무면 null)
+  Task? _original;
+
+  String? _assigneeId;
+  DateTime? _dueAt;
+  Set<ReminderTiming> _reminders = {ReminderTiming.d3, ReminderTiming.d1, ReminderTiming.dDay};
+
+  /// AI 추천 결과 (버튼을 누르기 전에는 null)
+  AssigneeRecommendation? _recommendation;
+
+  /// 업무명 입력 오류 문구
+  String? _titleError;
+
+  bool get _isEdit => _original != null;
+
+  @override
+  void initState() {
+    super.initState();
+    // 수정이면 원래 값으로 채운다.
+    final id = widget.taskId;
+    if (id != null) {
+      final task = TeamStore.taskById(id);
+      if (task != null) {
+        _original = task;
+        _title.text = task.title;
+        _description.text = task.description;
+        _assigneeId = task.assigneeId;
+        _dueAt = task.dueAt;
+        _dueText.text = formatYmd(task.dueAt);
+        _reminders = task.reminders.toSet();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    _dueText.dispose();
+    super.dispose();
+  }
+
+  /// AI 추천 받기
+  void _recommend() {
+    final result = recommendAssignee(
+      title: _title.text,
+      description: _description.text,
+      dueAt: _dueAt,
+      members: TeamStore.members.value,
+      // 수정 중인 업무는 빼고 센다 (자기 자신 때문에 업무 수가 늘지 않게)
+      tasks: TeamStore.tasks.value.where((t) => t.id != _original?.id).toList(),
+      events: TeamStore.events.value,
+    );
+    if (result == null) return;
+    setState(() {
+      _recommendation = result;
+      _assigneeId = result.uid; // 추천한 사람을 미리 골라 둔다. 다른 사람을 눌러 바꿀 수 있다.
+    });
+  }
+
+  /// 마감일 고르기 (시간은 23:59로 둔다)
+  Future<void> _pickDate() async {
+    final today = TeamStore.today;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dueAt ?? today,
+      firstDate: DateTime(today.year - 1),
+      lastDate: DateTime(today.year + 2),
+      helpText: '마감일 선택',
+      cancelText: '취소',
+      confirmText: '확인',
+    );
+    if (picked == null) return;
+    setState(() {
+      _dueAt = DateTime(picked.year, picked.month, picked.day, 23, 59);
+      _dueText.text = formatYmd(_dueAt!);
+    });
+  }
+
+  void _toggleReminder(ReminderTiming timing) {
+    setState(() {
+      if (!_reminders.remove(timing)) _reminders.add(timing);
+    });
+  }
+
+  void _save() {
+    final title = _title.text.trim();
+    setState(() => _titleError = title.isEmpty ? '업무명을 입력해 주세요' : null);
+    if (_titleError != null) return;
+    if (_assigneeId == null) {
+      _snack('담당자를 골라 주세요');
+      return;
+    }
+    if (_dueAt == null) {
+      _snack('마감일을 골라 주세요');
+      return;
+    }
+
+    // 리마인드는 D-3 → D-1 → 당일 → 지연 순서로 저장
+    final reminders = ReminderTiming.values.where(_reminders.contains).toList();
+
+    final original = _original;
+    if (original == null) {
+      TeamStore.addTask(Task(
+        id: TeamStore.newTaskId(),
+        title: title,
+        description: _description.text.trim(),
+        assigneeId: _assigneeId!,
+        dueAt: _dueAt!,
+        reminders: reminders,
+        createdBy: TeamStore.myUid,
+        createdAt: TeamStore.today,
+      ));
+      _snack('업무를 만들었어요');
+    } else {
+      TeamStore.updateTask(original.copyWith(
+        title: title,
+        description: _description.text.trim(),
+        assigneeId: _assigneeId,
+        dueAt: _dueAt,
+        reminders: reminders,
+      ));
+      _snack('업무를 수정했어요');
+    }
+    context.pop();
+  }
+
+  void _snack(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return PlaceholderScreen(
-      number: '10',
-      title: taskId == null ? '새 업무' : '업무 수정',
-      description: '업무명, 설명·요구사항(교수님 강조사항 포함), 담당자 선택 + "AI 추천 받기", 마감일, 리마인드(D-3·D-1·당일·지연) → 저장. taskId가 있으면 수정 화면.',
+    final members = TeamStore.members.value;
+    final tasks = TeamStore.tasks.value;
+    final label = AppTextStyles.body14Medium;
+
+    return Scaffold(
+      appBar: AppTopBar.cancel(
+        title: _isEdit ? '업무 수정' : '새 업무',
+        onCancel: () => context.pop(),
+      ),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 12, AppSpacing.screenH, 32),
+          children: [
+            AppInput(
+              label: '업무명',
+              hint: '예: 데이터 시각화 초안',
+              controller: _title,
+              errorText: _titleError,
+              onChanged: (_) {
+                if (_titleError != null) setState(() => _titleError = null);
+              },
+            ),
+            const SizedBox(height: 20),
+            AppInput(
+              label: '설명 · 요구사항',
+              hint: 'AI 평가에도 참고돼요\n(교수님 강조사항 포함하여 작성해주세요.)',
+              controller: _description,
+              maxLines: 3,
+            ),
+            const SizedBox(height: 20),
+
+            // ── 담당자 ──
+            Row(
+              children: [
+                Expanded(child: Text('담당자', style: label)),
+                AppButton(
+                  label: 'AI 추천 받기',
+                  icon: Icons.auto_awesome_outlined,
+                  style: AppButtonStyle.outline,
+                  size: AppButtonSize.small,
+                  onPressed: _recommend,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                for (var i = 0; i < members.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: _MemberCard(
+                      member: members[i],
+                      remaining: remainingCount(
+                        tasks.where((t) => t.id != _original?.id).toList(),
+                        members[i].uid,
+                      ),
+                      selected: _assigneeId == members[i].uid,
+                      recommended: _recommendation?.uid == members[i].uid,
+                      onTap: () => setState(() => _assigneeId = members[i].uid),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (_recommendation != null) ...[
+              const SizedBox(height: 12),
+              _RecommendationBox(recommendation: _recommendation!),
+            ],
+            const SizedBox(height: 20),
+
+            // ── 마감일 ──
+            AppInput(
+              label: '마감일',
+              hint: '연도-월-일',
+              readOnly: true,
+              onTap: _pickDate,
+              controller: _dueText,
+              suffixIcon: const Icon(Icons.calendar_today_outlined, size: 20, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 20),
+
+            // ── 리마인드 ──
+            Row(
+              children: [
+                Text('리마인드', style: label),
+                const SizedBox(width: 6),
+                Text('· 완료 전까지만',
+                    style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final timing in ReminderTiming.values)
+                  AppChip(
+                    label: _reminderLabel(timing),
+                    selected: _reminders.contains(timing),
+                    onTap: () => _toggleReminder(timing),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 32),
+            AppButton(label: '저장', onPressed: _save, expand: true),
+          ],
+        ),
+      ),
     );
   }
+
+  String _reminderLabel(ReminderTiming timing) => switch (timing) {
+        ReminderTiming.d3 => 'D-3',
+        ReminderTiming.d1 => 'D-1',
+        ReminderTiming.dDay => '당일',
+        ReminderTiming.overdue => '지연',
+      };
+}
+
+/// 담당자 카드 한 장: 아바타 / 이름 / 업무 N개 / (추천)
+class _MemberCard extends StatelessWidget {
+  const _MemberCard({
+    required this.member,
+    required this.remaining,
+    required this.selected,
+    required this.recommended,
+    required this.onTap,
+  });
+
+  final TeamMember member;
+
+  /// 남은 업무 수
+  final int remaining;
+  final bool selected;
+  final bool recommended;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    // 아바타 글자: '팀원 B' → 'B', '나' → '나'
+    final initial = member.name.startsWith('팀원 ') ? member.name.substring(3) : member.initial;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${member.name} 담당자로 선택',
+      child: Material(
+        color: selected ? AppColors.tint : AppColors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          side: BorderSide(
+            color: selected ? AppColors.primary : AppColors.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 112,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AppAvatar(initial, size: AppAvatarSize.medium),
+                const SizedBox(height: 6),
+                Text(member.name, style: AppTextStyles.body14Medium, overflow: TextOverflow.ellipsis),
+                Text('업무 $remaining개',
+                    style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary)),
+                if (recommended) ...[
+                  const SizedBox(height: 4),
+                  const AppBadge('추천', tone: AppBadgeTone.navy),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// AI 추천 이유 박스
+class _RecommendationBox extends StatelessWidget {
+  const _RecommendationBox({required this.recommendation});
+
+  final AssigneeRecommendation recommendation;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = TeamStore.memberName(recommendation.uid);
+    final reasons = recommendation.reasons;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.tint,
+        borderRadius: BorderRadius.circular(AppRadius.input),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AiMark(),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  // 예: 팀원 B를 추천해요. 선호 역할 "데이터 시각화" · 현재 업무가 가장 적고
+                  '$name${_objectParticle(name)} 추천해요.'
+                  '${reasons.isEmpty ? '' : ' ${reasons.join(' · ')}'}',
+                  style: AppTextStyles.caption13Medium,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '추천은 참고용, 직접 고른 사람이 최종 담당자예요',
+                  style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 이름 뒤에 붙일 "을/를".
+/// 마지막 글자가 받침 있는 한글이면 '을'(예: 상재 → 상재를, 지은 → 지은을), 그 밖에는 '를'.
+String _objectParticle(String name) {
+  if (name.isEmpty) return '를';
+  final code = name.codeUnitAt(name.length - 1);
+  const first = 0xAC00, last = 0xD7A3; // 한글 '가' ~ '힣'
+  if (code < first || code > last) return '를';
+  return (code - first) % 28 == 0 ? '를' : '을';
 }

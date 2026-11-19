@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/team_store.dart';
 import '../../data/temp_store.dart';
 import '../../models/models.dart';
 import '../../router/routes.dart';
@@ -18,7 +19,10 @@ import 'onboarding_widgets.dart';
 /// 팀원에게는 "내용 비공개" 일정으로 보인다.
 /// TODO(묶음 B): 칠한 칸·기간을 Firestore events(개인 일정)로 저장
 class OnboardingScheduleScreen extends StatefulWidget {
-  const OnboardingScheduleScreen({super.key, this.goHomeAfter = false});
+  const OnboardingScheduleScreen({super.key, this.goHomeAfter = false, this.editMode = false});
+
+  /// true: 25 마이페이지 내 일정 "수정"으로 들어온 경우 — 저장하면 마이페이지로 돌아간다
+  final bool editMode;
 
   /// true: 06-1(팀 참여)에서 왔을 때 — 끝나면 08 팀 홈으로
   /// false: 회원가입 온보딩일 때 — 끝나면 03 팀 목록으로
@@ -116,7 +120,13 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
   void _finish() {
     TempStore.myWeeklyCells.value = _cells;
     TempStore.myPeriods.value = _periods;
-    context.go(_nextRoute);
+    // 입력한 내 일정을 달력·겹침 계산에 반영
+    TeamStore.syncMySchedule();
+    if (widget.editMode) {
+      context.pop();
+    } else {
+      context.go(_nextRoute);
+    }
   }
 
   @override
@@ -124,13 +134,15 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
     final secondary = AppTextStyles.caption12.copyWith(color: AppColors.textSecondary);
 
     return Scaffold(
-      appBar: AppTopBar(
-        actionText: '나중에 할게요',
-        onAction: () => context.go(_nextRoute),
-      ),
+      appBar: widget.editMode
+          ? const AppTopBar(title: '내 일정 수정')
+          : AppTopBar(
+              actionText: '나중에 할게요',
+              onAction: () => context.go(_nextRoute),
+            ),
       body: Column(
         children: [
-          const OnboardingProgress(step: 2),
+          if (!widget.editMode) const OnboardingProgress(step: 2),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
@@ -249,7 +261,11 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              child: AppButton(label: '완료하고 팀 홈으로', onPressed: _finish, expand: true),
+              child: AppButton(
+                label: widget.editMode ? '저장' : '완료하고 팀 홈으로',
+                onPressed: _finish,
+                expand: true,
+              ),
             ),
           ),
         ],

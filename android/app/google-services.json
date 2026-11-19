@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "798901745079",
+    "project_id": "teama-9c9cf",
+    "storage_bucket": "teama-9c9cf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:798901745079:android:411d601175ac8284526432",
+        "android_client_info": {
+          "package_name": "com.team404found.teamaplus"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "798901745079-l1sap7pl5gd4gvou8sm56mge5uhor5tn.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.team404found.teamaplus",
+            "certificate_hash": "2aa03f27b6a778d357ffaa3d5763794f69cd0800"
+          }
+        },
+        {
+          "client_id": "798901745079-mqov1pqgrfk3j38j7g1hjdfk9a0iah0l.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDeViBa6AhshkWLpBg6oZL_DzoY4ivICtU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "798901745079-mqov1pqgrfk3j38j7g1hjdfk9a0iah0l.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

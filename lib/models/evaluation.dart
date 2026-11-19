@@ -100,6 +100,7 @@ class EvaluationItem {
     required this.score,
     this.evidence,
     this.page,
+    this.note,
     this.needsCheck = false,
   });
 
@@ -117,6 +118,9 @@ class EvaluationItem {
   /// 근거가 있는 쪽 번호
   final int? page;
 
+  /// AI의 짧은 의견 (예: 1문장뿐이라 짧아요, 표 2·3에 출처 표기 없음)
+  final String? note;
+
   /// "근거 확인 필요" 표시 (인용문이 원문과 90% 미만 일치하거나 같은 근거를 3번 이상 쓴 경우)
   final bool needsCheck;
 
@@ -127,6 +131,7 @@ class EvaluationItem {
       score: readDouble(map['score']),
       evidence: map['evidence'] as String?,
       page: map['page'] is num ? readInt(map['page']) : null,
+      note: map['note'] as String?,
       needsCheck: map['needsCheck'] as bool? ?? false,
     );
   }
@@ -137,6 +142,7 @@ class EvaluationItem {
         'score': score,
         'evidence': evidence,
         'page': page,
+        'note': note,
         'needsCheck': needsCheck,
       };
 }
