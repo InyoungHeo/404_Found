@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../data/temp_store.dart';
 import '../../router/routes.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_colors.dart';
@@ -44,8 +43,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (_emailError != null || _passwordError != null) return;
 
-    // TODO: Firebase 이메일 로그인 연결
-    context.go(Routes.teams);
+    // 이메일·비밀번호 로그인은 화면만 있다 (시연은 Google 로그인으로 하기로 정함).
+    // 전에는 로그인 없이 03으로 넘어가서 팀 만들기 등이 실패했다 → 이동하지 않고 안내만 한다.
+    // TODO(이메일 로그인 연결 시): FirebaseAuth.signInWithEmailAndPassword
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('지금은 Google 로그인만 지원해요. 아래 "Google로 로그인하기"를 눌러 주세요.')),
+    );
   }
 
   void _comingSoon(String feature) {
@@ -79,10 +82,8 @@ class _LoginScreenState extends State<LoginScreen> {
         // 첫 로그인 → TeamA+ 프로필 등록 화면
         context.go(Routes.signup);
       } else {
-        // 기존 사용자 → 저장된 TeamA+ 이름 불러오기
-        TempStore.myName.value = await AuthService.getProfileName();
-
-        TempStore.myEmail.value = AuthService.currentUser?.email ?? '';
+        // 기존 사용자 → Firestore에 저장된 이름·이메일·선호 역할 불러오기
+        await AuthService.loadMyProfile();
 
         if (!mounted) return;
 
@@ -168,7 +169,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   AuthBottomLink(
                     question: '계정이 없나요?',
                     action: '회원가입',
-                    onTap: () => context.push(Routes.signup),
+                    // 가입도 Google 로그인으로 한다. 처음 로그인한 사람은 자동으로 02 프로필 설정으로 간다.
+                    // (전에는 로그인 없이 02로 가서 "프로필 등록에 실패했어요"가 떴다)
+                    onTap: _signInWithGoogle,
                   ),
                 ],
               ),

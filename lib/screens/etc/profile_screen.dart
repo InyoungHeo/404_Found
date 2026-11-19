@@ -5,6 +5,7 @@ import '../../data/team_store.dart';
 import '../../data/temp_store.dart';
 import '../../models/models.dart';
 import '../../router/routes.dart';
+import '../../services/auth_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -20,7 +21,7 @@ import '../../widgets/widgets.dart';
 /// - 설정: 일정 내용 공개 / 마감 리마인드 / 팀 변경·피드백 알림
 /// - 비밀번호 변경, 로그아웃, 회원 탈퇴
 ///
-/// TODO(Firebase 연결 후): 내 정보·설정은 users/{uid}에서 읽고 저장, 로그아웃은 FirebaseAuth.signOut()
+/// TODO(Firebase 연결 후): 내 일정·설정은 users/{uid}에서 읽고 저장 (로그아웃은 AuthService.signOut()으로 연결됨)
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -453,6 +454,17 @@ class _SettingsCard extends StatelessWidget {
 class _AccountCard extends StatelessWidget {
   const _AccountCard();
 
+  /// 로그아웃 → 01 로그인 화면 (go라서 뒤로가기로 마이페이지에 돌아오지 않는다)
+  Future<void> _logout(BuildContext context) async {
+    try {
+      await AuthService.signOut();
+      if (context.mounted) context.go(Routes.login);
+    } catch (e) {
+      debugPrint('로그아웃 오류: $e');
+      if (context.mounted) _snack(context, '로그아웃하지 못했어요. 다시 시도해 주세요.');
+    }
+  }
+
   Future<void> _withdraw(BuildContext context) async {
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -519,8 +531,9 @@ class _AccountCard extends StatelessWidget {
             children: [
               link('비밀번호 변경', () => _snack(context, '비밀번호 변경은 Firebase 연결 후에 동작해요')),
               const Divider(height: 1, color: AppColors.border),
-              // TODO(Firebase 연결 후): FirebaseAuth.instance.signOut()
-              link('로그아웃', () => context.go(Routes.login)),
+              // 진짜 로그아웃: Firebase·Google 로그아웃 + 앱 메모리 비우기 → 01 로그인 화면
+              // (Firestore에 저장된 내 정보·팀은 그대로 남는다)
+              link('로그아웃', () => _logout(context)),
             ],
           ),
         ),

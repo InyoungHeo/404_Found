@@ -77,6 +77,22 @@ class TeamStore {
   static final Listenable all = Listenable.merge(
       [team, members, tasks, events, submissions, suggestions, criteria, evaluations, comments, notifications]);
 
+  /// 로그아웃할 때 팀 안 데이터를 처음(예시 데이터) 상태로 되돌린다.
+  /// 앞 계정이 만든 업무·일정·내 시간표가 다음 계정 화면에 남지 않게 한다.
+  /// TODO(Firebase 연결 후): Firestore 구독으로 바뀌면 구독을 끊고 비우는 것으로 바꾼다.
+  static void reset() {
+    team.value = sampleTeamInfo();
+    members.value = sampleMembers(const []);
+    tasks.value = sampleTasks();
+    events.value = sampleEvents();
+    submissions.value = sampleSubmissions();
+    suggestions.value = sampleSuggestions();
+    criteria.value = sampleCriteria();
+    evaluations.value = sampleEvaluations();
+    comments.value = sampleComments();
+    notifications.value = sampleNotifications();
+  }
+
   // ───────────── 읽기 ─────────────
 
   /// 팀 목록(03-1)에서 고른 팀을 연다.
