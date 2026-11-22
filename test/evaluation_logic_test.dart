@@ -5,10 +5,10 @@ import 'package:teamaplus/models/models.dart';
 
 /// AI 평가 · 피드백 계산 규칙 테스트 (logic/evaluation_logic.dart). 실행: flutter test
 void main() {
-  final evaluations = sampleEvaluations();
+  final evaluations = demoEvaluations();
 
   test('예시 평가 기준 v2는 합계 100%', () {
-    expect(sampleCriteria().totalWeight, 100);
+    expect(demoCriteria().totalWeight, 100);
   });
 
   test('피그마 15번: 보고서 v2 = 78점, v1 대비 +14', () {
@@ -34,7 +34,7 @@ void main() {
   });
 
   test('피드백 3 · 미해결 1 (답글과 해결된 요청은 빼고 센다)', () {
-    final comments = sampleComments()['t8']!;
+    final comments = demoComments()['t8']!;
     expect(feedbackCount(comments), 3);
     expect(unresolvedCount(comments), 1);
   });
@@ -43,7 +43,7 @@ void main() {
     final previous = evaluations['t8']!.last;
     final next = makeSampleEvaluation(
       id: 'x',
-      criteria: sampleCriteria(),
+      criteria: demoCriteria(),
       submissionVersion: 3,
       previous: previous,
       createdAt: DateTime(2026, 10, 21),
@@ -55,7 +55,7 @@ void main() {
   test('예시 평가: 처음이면 모두 7점 → 70점', () {
     final first = makeSampleEvaluation(
       id: 'x',
-      criteria: sampleCriteria(),
+      criteria: demoCriteria(),
       submissionVersion: 1,
       previous: null,
       createdAt: DateTime(2026, 10, 21),

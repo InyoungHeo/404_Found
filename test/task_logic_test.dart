@@ -6,10 +6,10 @@ import 'package:teamaplus/models/models.dart';
 /// 업무·일정 계산 규칙 테스트 (logic/task_logic.dart).
 /// 예시 데이터가 피그마 숫자와 같은지도 함께 확인한다. 실행: flutter test
 void main() {
-  final tasks = sampleTasks();
-  final events = sampleEvents();
-  final members = sampleMembers(const []);
-  final today = sampleToday; // 2026-10-21 (수)
+  final tasks = demoTasks();
+  final events = demoEvents();
+  final members = demoMembers(const []);
+  final today = demoToday; // 2026-10-21 (수)
 
   group('진행률 · 업무량 (08 팀 홈, 16 지표)', () {
     test('업무 16개 중 7개 완료 → 44%', () {
