@@ -15,7 +15,6 @@ import '../../widgets/widgets.dart';
 /// - taskId가 없으면 "새 업무", 있으면 그 업무를 불러와 "업무 수정"
 /// - 담당자 카드 3장 (팀원별 남은 업무 수 표시)
 /// - "AI 추천 받기": 선호 역할 · 남은 업무 수 · 마감날 일정을 보고 담당자를 추천
-///   (지금은 규칙 계산, Firebase 연결 후 Cloud Function + Gemini로 바꿀 자리)
 /// - 마감일, 리마인드 (D-3 · D-1 · 당일 · 지연 — 완료 전까지만)
 class TaskFormScreen extends StatefulWidget {
   const TaskFormScreen({super.key, this.taskId});
@@ -31,31 +30,41 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   final _title = TextEditingController();
   final _description = TextEditingController();
 
-  /// 마감일 입력칸에 보여 줄 글자 (예: 2026-10-26)
+  /// 마감일 입력칸에 보여 줄 글자
   final _dueText = TextEditingController();
 
-  /// 수정 중인 원래 업무 (새 업무면 null)
+  /// 수정 중인 원래 업무
   Task? _original;
 
   String? _assigneeId;
   DateTime? _dueAt;
-  Set<ReminderTiming> _reminders = {ReminderTiming.d3, ReminderTiming.d1, ReminderTiming.dDay};
 
-  /// AI 추천 결과 (버튼을 누르기 전에는 null)
+  Set<ReminderTiming> _reminders = {
+    ReminderTiming.d3,
+    ReminderTiming.d1,
+    ReminderTiming.dDay,
+  };
+
+  /// AI 추천 결과
   AssigneeRecommendation? _recommendation;
 
   /// 업무명 입력 오류 문구
   String? _titleError;
+
+  /// 저장 중 여부
+  bool _isSaving = false;
 
   bool get _isEdit => _original != null;
 
   @override
   void initState() {
     super.initState();
+
     // 수정이면 원래 값으로 채운다.
     final id = widget.taskId;
     if (id != null) {
       final task = TeamStore.taskById(id);
+
       if (task != null) {
         _original = task;
         _title.text = task.title;
@@ -83,20 +92,23 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       description: _description.text,
       dueAt: _dueAt,
       members: TeamStore.members.value,
-      // 수정 중인 업무는 빼고 센다 (자기 자신 때문에 업무 수가 늘지 않게)
+      // 수정 중인 업무는 빼고 센다.
       tasks: TeamStore.tasks.value.where((t) => t.id != _original?.id).toList(),
       events: TeamStore.events.value,
     );
+
     if (result == null) return;
+
     setState(() {
       _recommendation = result;
-      _assigneeId = result.uid; // 추천한 사람을 미리 골라 둔다. 다른 사람을 눌러 바꿀 수 있다.
+      _assigneeId = result.uid;
     });
   }
 
   /// 마감일 고르기 (시간은 23:59로 둔다)
   Future<void> _pickDate() async {
     final today = TeamStore.today;
+
     final picked = await showDatePicker(
       context: context,
       initialDate: _dueAt ?? today,
@@ -106,7 +118,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       cancelText: '취소',
       confirmText: '확인',
     );
-    if (picked == null) return;
+
+    if (picked == null || !mounted) return;
+
     setState(() {
       _dueAt = DateTime(picked.year, picked.month, picked.day, 23, 59);
       _dueText.text = formatYmd(_dueAt!);
@@ -115,18 +129,29 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
 
   void _toggleReminder(ReminderTiming timing) {
     setState(() {
-      if (!_reminders.remove(timing)) _reminders.add(timing);
+      if (!_reminders.remove(timing)) {
+        _reminders.add(timing);
+      }
     });
   }
 
-  void _save() {
+  /// 업무 저장 (Firestore)
+  Future<void> _save() async {
+    if (_isSaving) return;
+
     final title = _title.text.trim();
-    setState(() => _titleError = title.isEmpty ? '업무명을 입력해 주세요' : null);
+
+    setState(() {
+      _titleError = title.isEmpty ? '업무명을 입력해 주세요' : null;
+    });
+
     if (_titleError != null) return;
+
     if (_assigneeId == null) {
       _snack('담당자를 골라 주세요');
       return;
     }
+
     if (_dueAt == null) {
       _snack('마감일을 골라 주세요');
       return;
@@ -135,30 +160,55 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     // 리마인드는 D-3 → D-1 → 당일 → 지연 순서로 저장
     final reminders = ReminderTiming.values.where(_reminders.contains).toList();
 
-    final original = _original;
-    if (original == null) {
-      TeamStore.addTask(Task(
-        id: TeamStore.newTaskId(),
-        title: title,
-        description: _description.text.trim(),
-        assigneeId: _assigneeId!,
-        dueAt: _dueAt!,
-        reminders: reminders,
-        createdBy: TeamStore.myUid,
-        createdAt: TeamStore.today,
-      ));
-      _snack('업무를 만들었어요');
-    } else {
-      TeamStore.updateTask(original.copyWith(
-        title: title,
-        description: _description.text.trim(),
-        assigneeId: _assigneeId,
-        dueAt: _dueAt,
-        reminders: reminders,
-      ));
-      _snack('업무를 수정했어요');
+    setState(() {
+      _isSaving = true;
+    });
+
+    try {
+      final original = _original;
+
+      if (original == null) {
+        // 새 업무 등록
+        final task = Task(
+          id: TeamStore.newTaskId(),
+          title: title,
+          description: _description.text.trim(),
+          assigneeId: _assigneeId!,
+          dueAt: _dueAt!,
+          reminders: reminders,
+          createdBy: TeamStore.myUid,
+          createdAt: TeamStore.today,
+        );
+
+        await TeamStore.addTask(task);
+      } else {
+        // 기존 업무 수정
+        final updatedTask = original.copyWith(
+          title: title,
+          description: _description.text.trim(),
+          assigneeId: _assigneeId,
+          dueAt: _dueAt,
+          reminders: reminders,
+        );
+
+        await TeamStore.updateTask(updatedTask);
+      }
+
+      if (!mounted) return;
+
+      _snack(original == null ? '업무를 만들었어요' : '업무를 수정했어요');
+      context.pop();
+    } catch (e) {
+      if (!mounted) return;
+
+      _snack('저장에 실패했어요. 다시 시도해 주세요.');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
     }
-    context.pop();
   }
 
   void _snack(String text) {
@@ -181,7 +231,12 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       body: SafeArea(
         top: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 12, AppSpacing.screenH, 32),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenH,
+            12,
+            AppSpacing.screenH,
+            32,
+          ),
           children: [
             AppInput(
               label: '업무명',
@@ -189,7 +244,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               controller: _title,
               errorText: _titleError,
               onChanged: (_) {
-                if (_titleError != null) setState(() => _titleError = null);
+                if (_titleError != null) {
+                  setState(() => _titleError = null);
+                }
               },
             ),
             const SizedBox(height: 20),
@@ -228,7 +285,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                       ),
                       selected: _assigneeId == members[i].uid,
                       recommended: _recommendation?.uid == members[i].uid,
-                      onTap: () => setState(() => _assigneeId = members[i].uid),
+                      onTap: () {
+                        setState(() {
+                          _assigneeId = members[i].uid;
+                        });
+                      },
                     ),
                   ),
                 ],
@@ -247,7 +308,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               readOnly: true,
               onTap: _pickDate,
               controller: _dueText,
-              suffixIcon: const Icon(Icons.calendar_today_outlined, size: 20, color: AppColors.textSecondary),
+              suffixIcon: const Icon(
+                Icons.calendar_today_outlined,
+                size: 20,
+                color: AppColors.textSecondary,
+              ),
             ),
             const SizedBox(height: 20),
 
@@ -256,8 +321,12 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               children: [
                 Text('리마인드', style: label),
                 const SizedBox(width: 6),
-                Text('· 완료 전까지만',
-                    style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary)),
+                Text(
+                  '· 완료 전까지만',
+                  style: AppTextStyles.caption12.copyWith(
+                    color: AppColors.textTertiary,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -274,7 +343,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               ],
             ),
             const SizedBox(height: 32),
-            AppButton(label: '저장', onPressed: _save, expand: true),
+            AppButton(
+              label: _isSaving ? '저장 중...' : '저장',
+              onPressed: _save,
+              expand: true,
+            ),
           ],
         ),
       ),
@@ -282,11 +355,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   }
 
   String _reminderLabel(ReminderTiming timing) => switch (timing) {
-        ReminderTiming.d3 => 'D-3',
-        ReminderTiming.d1 => 'D-1',
-        ReminderTiming.dDay => '당일',
-        ReminderTiming.overdue => '지연',
-      };
+    ReminderTiming.d3 => 'D-3',
+    ReminderTiming.d1 => 'D-1',
+    ReminderTiming.dDay => '당일',
+    ReminderTiming.overdue => '지연',
+  };
 }
 
 /// 담당자 카드 한 장: 아바타 / 이름 / 업무 N개 / (추천)
@@ -310,7 +383,10 @@ class _MemberCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 아바타 글자: '팀원 B' → 'B', '나' → '나'
-    final initial = member.name.startsWith('팀원 ') ? member.name.substring(3) : member.initial;
+    final initial = member.name.startsWith('팀원 ')
+        ? member.name.substring(3)
+        : member.initial;
+
     return Semantics(
       button: true,
       selected: selected,
@@ -334,9 +410,17 @@ class _MemberCard extends StatelessWidget {
               children: [
                 AppAvatar(initial, size: AppAvatarSize.medium),
                 const SizedBox(height: 6),
-                Text(member.name, style: AppTextStyles.body14Medium, overflow: TextOverflow.ellipsis),
-                Text('업무 $remaining개',
-                    style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary)),
+                Text(
+                  member.name,
+                  style: AppTextStyles.body14Medium,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  '업무 $remaining개',
+                  style: AppTextStyles.caption12.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
                 if (recommended) ...[
                   const SizedBox(height: 4),
                   const AppBadge('추천', tone: AppBadgeTone.navy),
@@ -360,6 +444,7 @@ class _RecommendationBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = TeamStore.memberName(recommendation.uid);
     final reasons = recommendation.reasons;
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -376,7 +461,6 @@ class _RecommendationBox extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  // 예: 팀원 B를 추천해요. 선호 역할 "데이터 시각화" · 현재 업무가 가장 적고
                   '$name${_objectParticle(name)} 추천해요.'
                   '${reasons.isEmpty ? '' : ' ${reasons.join(' · ')}'}',
                   style: AppTextStyles.caption13Medium,
@@ -384,7 +468,9 @@ class _RecommendationBox extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '추천은 참고용, 직접 고른 사람이 최종 담당자예요',
-                  style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
+                  style: AppTextStyles.caption12.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -396,11 +482,14 @@ class _RecommendationBox extends StatelessWidget {
 }
 
 /// 이름 뒤에 붙일 "을/를".
-/// 마지막 글자가 받침 있는 한글이면 '을'(예: 상재 → 상재를, 지은 → 지은을), 그 밖에는 '를'.
 String _objectParticle(String name) {
   if (name.isEmpty) return '를';
+
   final code = name.codeUnitAt(name.length - 1);
-  const first = 0xAC00, last = 0xD7A3; // 한글 '가' ~ '힣'
+  const first = 0xAC00;
+  const last = 0xD7A3;
+
   if (code < first || code > last) return '를';
+
   return (code - first) % 28 == 0 ? '를' : '을';
 }
