@@ -321,7 +321,9 @@ class TeamStore {
             createdBy: task.createdBy,
             createdAt: task.createdAt,
           )
-        : task.copyWith(status: TaskStatus.done, completedAt: today);
+        // 완료 시각은 실제 지금 시각으로 저장한다.
+        // (예시 날짜 today=10/21을 쓰면 완료 날짜가 항상 10/21이 되어 마감 준수율이 틀려진다)
+        : task.copyWith(status: TaskStatus.done, completedAt: DateTime.now());
 
     await updateTask(updated);
   }

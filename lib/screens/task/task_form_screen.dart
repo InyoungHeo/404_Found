@@ -177,7 +177,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           dueAt: _dueAt!,
           reminders: reminders,
           createdBy: TeamStore.myUid,
-          createdAt: TeamStore.today,
+          // 만든 시각: 실제 지금 시각 (Firestore 저장 때는 서버 시각으로 다시 적힌다)
+          createdAt: DateTime.now(),
         );
 
         await TeamStore.addTask(task);
