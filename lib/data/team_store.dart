@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import '../logic/schedule_logic.dart';
 import '../logic/task_logic.dart';
 import '../models/models.dart';
+import '../services/event_service.dart';
+import '../services/schedule_service.dart';
 import '../services/task_services.dart';
 import '../services/team_service.dart';
 import 'sample_team_data.dart';
@@ -19,6 +21,9 @@ class TeamStore {
 
   /// 현재 선택한 팀의 업무 실시간 구독
   static StreamSubscription<List<Task>>? _tasksSub;
+
+  /// 현재 선택한 팀의 일정 실시간 구독 (teams/{teamId}/events)
+  static StreamSubscription<List<Event>>? _eventsSub;
 
   /// 로그인한 내 Firebase UID
   static String get myUid => TeamService.myUid ?? '';
@@ -54,6 +59,10 @@ class TeamStore {
   static final ValueNotifier<List<Event>> events = ValueNotifier(
     sampleEvents(),
   );
+
+  /// Firestore에서 받은 팀 일정만 따로 기억해 둔다 (teams/{teamId}/events).
+  /// 화면이 보는 events = 이 팀 일정 + 팀원 모두의 07 시간표·시험기간 (syncMySchedule이 합친다)
+  static List<Event> _teamEvents = sampleEvents();
 
   /// 업무별 과제물 버전 목록
   static final ValueNotifier<Map<String, List<Submission>>> submissions =
@@ -109,10 +118,14 @@ class TeamStore {
     _tasksSub?.cancel();
     _tasksSub = null;
 
+    _eventsSub?.cancel();
+    _eventsSub = null;
+
     members.value = <TeamMember>[];
     tasks.value = <Task>[];
 
-    events.value = sampleEvents();
+    _teamEvents = sampleEvents();
+    events.value = _teamEvents;
     submissions.value = sampleSubmissions();
     suggestions.value = sampleSuggestions();
     criteria.value = sampleCriteria();
@@ -139,6 +152,8 @@ class TeamStore {
         }
 
         members.value = teamMembers;
+        // 팀원 문서에 시간표가 들어 있으니, 팀원이 바뀌면 달력도 다시 합친다.
+        syncMySchedule();
       },
       onError: (error) {
         if (team.value.id != selected.id) {
@@ -171,43 +186,82 @@ class TeamStore {
       },
     );
 
-    // 기존 일정 동기화
+    // 이전 팀 일정 구독 종료
+    _eventsSub?.cancel();
+    _teamEvents = <Event>[];
+    events.value = <Event>[];
+
+    // 새 팀 일정 목록 실시간 조회 (teams/{teamId}/events)
+    _eventsSub = EventService.watchEvents(selected.id).listen(
+      (teamEvents) {
+        if (team.value.id != selected.id) {
+          return;
+        }
+
+        // Firestore에서 받은 팀 일정을 기억해 두고,
+        // 팀원 모두의 07 시간표·시험기간과 다시 합친다.
+        _teamEvents = teamEvents;
+        syncMySchedule();
+      },
+      onError: (error) {
+        debugPrint('일정 불러오기 오류: $error');
+      },
+    );
+
+    // 팀 일정이 도착하기 전에도 내 시간표는 먼저 보이게
     syncMySchedule();
   }
 
   /// 내 일정을 팀 일정 목록에 반영
   static void syncMySchedule() {
-    final hasMine = TempStore.hasMySchedule;
-    final isPublic = TempStore.showEventDetails.value;
+    // 매주 반복 일정은 1년 전 주부터 반복되게 해서 지난 달력에도 보이게 한다.
     final anchor = weekOf(today.subtract(const Duration(days: 364))).first;
 
-    final mine = <Event>[
-      ...weeklyCellsToEvents(
-        TempStore.myWeeklyCells.value,
-        ownerId: myUid,
+    // 한 사람의 07 일정(시간표 + 시험기간)을 달력 일정 목록으로 바꾼다.
+    // id 뒤에 uid를 붙여서 사람마다 id가 겹치지 않게 한다.
+    List<Event> scheduleOf(
+      String uid,
+      Map<int, String> cells,
+      List<Event> periods,
+      bool isPublic,
+    ) => [
+      for (final e in weeklyCellsToEvents(
+        cells,
+        ownerId: uid,
         anchorMonday: anchor,
         isPublic: isPublic,
-      ),
-      for (final p in TempStore.myPeriods.value)
-        p.copyWith(
+      ))
+        e.copyWith(id: '${e.id}-$uid'),
+      for (final p in periods)
+        Event(
+          id: '${p.id}-$uid',
+          title: p.title,
+          type: EventType.personal,
+          ownerId: uid,
+          startAt: p.startAt,
+          // 시험기간은 마지막 날 밤 11:59까지
           endAt: DateTime(p.endAt.year, p.endAt.month, p.endAt.day, 23, 59),
+          allDay: true,
           isPublic: isPublic,
         ),
     ];
 
     events.value = [
-      for (final e in events.value)
-        if (!_fromMySchedule(e, includeSample: hasMine)) e,
-      ...mine,
+      // 1. Firestore 팀 일정 (22에서 만든 팀 일정·개인 일정)
+      ..._teamEvents,
+      // 2. 내 시간표 — 앱에 있는 최신 값(TempStore)을 쓴다
+      ...scheduleOf(
+        myUid,
+        TempStore.myWeeklyCells.value,
+        TempStore.myPeriods.value,
+        TempStore.showEventDetails.value,
+      ),
+      // 3. 다른 팀원 시간표 — Firestore members/{uid} 문서에서 온 값
+      for (final m in members.value)
+        if (m.uid != myUid)
+          ...scheduleOf(m.uid, m.weeklyCells, m.periods, m.scheduleIsPublic),
     ];
   }
-
-  static bool _fromMySchedule(Event e, {required bool includeSample}) =>
-      e.ownerId == myUid &&
-      !e.isTeamEvent &&
-      (e.id.startsWith('my-') ||
-          e.id.startsWith('period-') ||
-          (includeSample && e.id.startsWith('e-me')));
 
   /// id로 업무 찾기
   static Task? taskById(String id) {
@@ -227,6 +281,17 @@ class TeamStore {
 
   /// uid → 이름
   static String memberName(String uid) => memberById(uid)?.name ?? '알 수 없음';
+
+  /// 팀 일정과 시간이 겹치는 사람 이름 목록 (08 홈 배지, 20 달력 안내).
+  /// 나도 포함하고 "나"로 쓰며, 나를 맨 앞에 둔다. (두 화면이 같은 규칙을 쓰게 한 곳에서 계산)
+  static List<String> overlapNames(Event teamEvent) {
+    final uids = overlappingOwners(teamEvent, events.value);
+    return [
+      if (uids.contains(myUid)) '나',
+      for (final uid in uids)
+        if (uid != myUid) memberName(uid),
+    ];
+  }
 
   /// 팀원 색 순서
   static int memberIndex(String uid) {
@@ -439,16 +504,16 @@ class TeamStore {
     return null;
   }
 
-  static void addEvent(Event event) {
-    events.value = [...events.value, event];
+  static Future<void> addEvent(Event event) async {
+    await EventService.createEvent(teamId: team.value.id, event: event);
   }
 
-  static void updateEvent(Event event) {
-    events.value = [for (final e in events.value) e.id == event.id ? event : e];
+  static Future<void> updateEvent(Event event) async {
+    await EventService.updateEvent(teamId: team.value.id, event: event);
   }
 
-  static void deleteEvent(String eventId) {
-    events.value = events.value.where((e) => e.id != eventId).toList();
+  static Future<void> deleteEvent(String eventId) async {
+    await EventService.deleteEvent(teamId: team.value.id, eventId: eventId);
   }
 
   static Future<void> approveSuggestion(String suggestionId) async {
@@ -540,33 +605,23 @@ class TeamStore {
                 preferredRoles: roles,
                 tools: m.tools,
                 joinedAt: m.joinedAt,
+                weeklyCells: m.weeklyCells,
+                periods: m.periods,
+                scheduleIsPublic: m.scheduleIsPublic,
               )
             : m,
     ];
   }
 
+  /// 25 "일정 내용 공개" 스위치 — 내 시간표를 팀원에게 이름까지 보여 줄지
   static void setMyEventsPublic(bool isPublic) {
     TempStore.showEventDetails.value = isPublic;
+    syncMySchedule(); // 내 달력에 바로 반영
 
-    events.value = [
-      for (final e in events.value)
-        e.ownerId == myUid && !e.isTeamEvent
-            ? Event(
-                id: e.id,
-                title: e.title,
-                type: e.type,
-                ownerId: e.ownerId,
-                startAt: e.startAt,
-                endAt: e.endAt,
-                allDay: e.allDay,
-                repeat: e.repeat,
-                isPublic: isPublic,
-                location: e.location,
-                memo: e.memo,
-                createdBy: e.createdBy,
-              )
-            : e,
-    ];
+    // Firestore에도 저장 (팀원 달력에 반영). 실패하면 터미널에만 남긴다.
+    ScheduleService.saveMySchedule().catchError((Object e) {
+      debugPrint('일정 공개 설정 저장 오류: $e');
+    });
   }
 
   static void markRead(String id) {

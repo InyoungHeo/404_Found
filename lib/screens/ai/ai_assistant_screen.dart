@@ -35,10 +35,11 @@ class AiAssistantScreen extends StatefulWidget {
 /// 채팅 말풍선 하나
 class _Message {
   _Message.user(this.text)
-      : fromUser = true,
-        kind = _Kind.text,
-        slots = const [];
-  _Message.ai(this.text, {this.kind = _Kind.text, this.slots = const []}) : fromUser = false;
+    : fromUser = true,
+      kind = _Kind.text,
+      slots = const [];
+  _Message.ai(this.text, {this.kind = _Kind.text, this.slots = const []})
+    : fromUser = false;
 
   final bool fromUser;
   final String text;
@@ -74,7 +75,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   void didUpdateWidget(AiAssistantScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 탭이 이미 열려 있는데 20·22에서 "AI에게 시간 찾기"로 다시 들어온 경우
-    if (widget.ask != null && widget.ask != oldWidget.ask) _handleAsk(widget.ask);
+    if (widget.ask != null && widget.ask != oldWidget.ask) {
+      _handleAsk(widget.ask);
+    }
   }
 
   @override
@@ -96,8 +99,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   void _scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) {
-        _scroll.animateTo(_scroll.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+        _scroll.animateTo(
+          _scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
       }
     });
   }
@@ -121,8 +127,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       if (slots.isEmpty) {
         return _Message.ai('다음 주에는 모두 비어 있는 시간을 찾지 못했어요. 일정 탭에서 직접 골라 주세요.');
       }
-      return _Message.ai('팀원 모두의 일정을 피해 후보 ${slots.length}개를 찾았어요.',
-          kind: _Kind.meeting, slots: slots);
+      return _Message.ai(
+        '팀원 모두의 일정을 피해 후보 ${slots.length}개를 찾았어요.',
+        kind: _Kind.meeting,
+        slots: slots,
+      );
     }
     if (_has(text, ['역할', '추천', '분배', '몰'])) {
       return _Message.ai('', kind: _Kind.role);
@@ -130,23 +139,38 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     if (_has(text, ['요약', '현황', '진행', '지표'])) {
       return _Message.ai('', kind: _Kind.summary);
     }
-    return _Message.ai('아직 이 요청은 이해하지 못했어요. 아래 버튼으로 물어봐 주세요.\n(AI를 연결하면 자유롭게 대화할 수 있어요)');
+    return _Message.ai(
+      '아직 이 요청은 이해하지 못했어요. 아래 버튼으로 물어봐 주세요.\n(AI를 연결하면 자유롭게 대화할 수 있어요)',
+    );
   }
 
   bool _has(String text, List<String> words) => words.any(text.contains);
 
   /// 고른 회의 후보를 팀 일정으로 추가하고 일정 탭으로
-  void _addMeeting(int messageIndex, DateTime slot) {
-    TeamStore.addEvent(Event(
-      id: TeamStore.newEventId(),
-      title: '팀 회의',
-      type: EventType.team,
-      ownerId: TeamStore.myUid,
-      startAt: slot,
-      endAt: slot.add(const Duration(hours: 1)),
-      memo: 'AI 도우미가 찾은 시간',
-      createdBy: TeamStore.myUid,
-    ));
+  Future<void> _addMeeting(int messageIndex, DateTime slot) async {
+    try {
+      // Firestore에 팀 일정으로 저장 (팀원 모두의 달력에 보인다)
+      await TeamStore.addEvent(
+        Event(
+          id: TeamStore.newEventId(),
+          title: '팀 회의',
+          type: EventType.team,
+          ownerId: TeamStore.myUid,
+          startAt: slot,
+          endAt: slot.add(const Duration(hours: 1)),
+          memo: 'AI 도우미가 찾은 시간',
+          createdBy: TeamStore.myUid,
+        ),
+      );
+    } catch (e) {
+      debugPrint('회의 일정 추가 오류: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('회의를 추가하지 못했어요. 다시 시도해 주세요.')),
+      );
+      return;
+    }
+    if (!mounted) return;
     setState(() => _added.add(messageIndex));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('${formatMonthDayWeekdayTime(slot)} 팀 회의를 추가했어요')),
@@ -162,7 +186,12 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           children: [
             // 머리 줄
             Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 12, AppSpacing.screenH, 8),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenH,
+                12,
+                AppSpacing.screenH,
+                8,
+              ),
               child: Row(
                 children: [
                   const AiMark(large: true),
@@ -171,8 +200,12 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('AI 도우미', style: AppTextStyles.title18),
-                      Text('바꾸기 전엔 항상 확인을 받아요',
-                          style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary)),
+                      Text(
+                        '바꾸기 전엔 항상 확인을 받아요',
+                        style: AppTextStyles.caption12.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -182,18 +215,27 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             Expanded(
               child: ListView.builder(
                 controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 8, AppSpacing.screenH, 12),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenH,
+                  8,
+                  AppSpacing.screenH,
+                  12,
+                ),
                 itemCount: _messages.length,
                 itemBuilder: (context, i) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: _messages[i].fromUser ? _UserBubble(_messages[i].text) : _buildAi(i),
+                  child: _messages[i].fromUser
+                      ? _UserBubble(_messages[i].text)
+                      : _buildAi(i),
                 ),
               ),
             ),
             // 빠른 버튼
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenH),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.screenH,
+              ),
               child: Row(
                 children: [
                   for (final (label, prompt) in const [
@@ -201,7 +243,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     ('역할 추천', '역할 추천해줘'),
                     ('진행 현황 요약', '진행 현황 요약해줘'),
                   ]) ...[
-                    AppChip(label: label, selected: false, onTap: () => _send(prompt)),
+                    AppChip(
+                      label: label,
+                      selected: false,
+                      onTap: () => _send(prompt),
+                    ),
                     const SizedBox(width: 8),
                   ],
                 ],
@@ -209,7 +255,12 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             ),
             // 입력칸
             Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 10, AppSpacing.screenH, 10),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenH,
+                10,
+                AppSpacing.screenH,
+                10,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -231,7 +282,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       child: const SizedBox(
                         width: 48,
                         height: 48,
-                        child: Icon(Icons.arrow_upward_rounded, color: AppColors.textOnPrimary),
+                        child: Icon(
+                          Icons.arrow_upward_rounded,
+                          color: AppColors.textOnPrimary,
+                        ),
                       ),
                     ),
                   ),
@@ -250,13 +304,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final Widget body = switch (m.kind) {
       _Kind.text => Text(m.text, style: AppTextStyles.body14),
       _Kind.meeting => _MeetingAnswer(
-          text: m.text,
-          slots: m.slots,
-          picked: _pickedSlot[index] ?? 0,
-          added: _added.contains(index),
-          onPick: (i) => setState(() => _pickedSlot[index] = i),
-          onAdd: () => _addMeeting(index, m.slots[_pickedSlot[index] ?? 0]),
-        ),
+        text: m.text,
+        slots: m.slots,
+        picked: _pickedSlot[index] ?? 0,
+        added: _added.contains(index),
+        onPick: (i) => setState(() => _pickedSlot[index] = i),
+        onAdd: () => _addMeeting(index, m.slots[_pickedSlot[index] ?? 0]),
+      ),
       _Kind.summary => const _SummaryAnswer(),
       _Kind.role => const _RoleAnswer(),
     };
@@ -301,7 +355,12 @@ class _UserBubble extends StatelessWidget {
               color: AppColors.primary,
               borderRadius: BorderRadius.circular(AppRadius.card),
             ),
-            child: Text(text, style: AppTextStyles.body14.copyWith(color: AppColors.textOnPrimary)),
+            child: Text(
+              text,
+              style: AppTextStyles.body14.copyWith(
+                color: AppColors.textOnPrimary,
+              ),
+            ),
           ),
         ),
       ],
@@ -351,13 +410,23 @@ class _MeetingAnswer extends StatelessWidget {
             child: InkWell(
               onTap: added ? null : () => onPick(i),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 child: Row(
                   children: [
-                    Text('${_numbers[i]} ${formatMonthDayWeekdayTime(slots[i])}',
-                        style: AppTextStyles.body14Medium),
+                    Text(
+                      '${_numbers[i]} ${formatMonthDayWeekdayTime(slots[i])}',
+                      style: AppTextStyles.body14Medium,
+                    ),
                     const SizedBox(width: 6),
-                    Text('· $count명 가능', style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary)),
+                    Text(
+                      '· $count명 가능',
+                      style: AppTextStyles.caption12.copyWith(
+                        color: AppColors.textTertiary,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -385,23 +454,38 @@ class _SummaryAnswer extends StatelessWidget {
     final tasks = TeamStore.tasks.value;
     final deadline = deadlineRate(tasks).percent;
     final ai = averageScore(taskScores(tasks, TeamStore.evaluations.value));
-    final unresolved = TeamStore.comments.value.values.fold<int>(0, (s, list) => s + unresolvedCount(list));
+    final unresolved = TeamStore.comments.value.values.fold<int>(
+      0,
+      (s, list) => s + unresolvedCount(list),
+    );
     // 이번 주(오늘 ~ 일요일)에 마감인 남은 업무
     final week = weekOf(TeamStore.today);
     final weekEnd = week.last.add(const Duration(days: 1));
     final dueThisWeek = tasks
-        .where((t) => !t.isDone && !t.dueAt.isBefore(dateOnly(TeamStore.today)) && t.dueAt.isBefore(weekEnd))
+        .where(
+          (t) =>
+              !t.isDone &&
+              !t.dueAt.isBefore(dateOnly(TeamStore.today)) &&
+              t.dueAt.isBefore(weekEnd),
+        )
         .length;
 
     Widget row(String label, String value) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            children: [
-              Expanded(child: Text(label, style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary))),
-              Text(value, style: AppTextStyles.title18),
-            ],
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: AppTextStyles.body14.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
           ),
-        );
+          Text(value, style: AppTextStyles.title18),
+        ],
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -409,7 +493,10 @@ class _SummaryAnswer extends StatelessWidget {
         row('마감 준수율', deadline == null ? '–' : '$deadline%'),
         row('AI 평가 점수', ai == null ? '–' : '$ai점'),
         const SizedBox(height: 6),
-        Text('미해결 피드백 $unresolved건과 이번 주 마감 $dueThisWeek건이 남았어요.', style: AppTextStyles.body14),
+        Text(
+          '미해결 피드백 $unresolved건과 이번 주 마감 $dueThisWeek건이 남았어요.',
+          style: AppTextStyles.body14,
+        ),
         const SizedBox(height: 10),
         AppButton(
           label: '지표 자세히 보기',
@@ -431,7 +518,9 @@ class _RoleAnswer extends StatelessWidget {
   Widget build(BuildContext context) {
     final tasks = TeamStore.tasks.value;
     final members = TeamStore.members.value;
-    final counts = {for (final m in members) m.name: remainingCount(tasks, m.uid)};
+    final counts = {
+      for (final m in members) m.name: remainingCount(tasks, m.uid),
+    };
     final suggestion = TeamStore.pendingSuggestion;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -442,7 +531,8 @@ class _RoleAnswer extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          suggestion?.summary ?? '업무가 고르게 나뉘어 있어요. 새 업무를 만들 때 "AI 추천 받기"를 눌러 보세요.',
+          suggestion?.summary ??
+              '업무가 고르게 나뉘어 있어요. 새 업무를 만들 때 "AI 추천 받기"를 눌러 보세요.',
           style: AppTextStyles.body14Medium,
         ),
         if (suggestion != null) ...[

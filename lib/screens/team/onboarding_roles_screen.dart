@@ -76,10 +76,16 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
     }
     // 06-1: 이 팀에서만 쓰는 역할로 저장
     TempStore.teamRoles[widget.teamId!] = _selected.toList();
-    _saveInBackground(TeamService.saveTeamRoles(widget.teamId!, _selected.toList()));
+    _saveInBackground(
+      TeamService.saveTeamRoles(widget.teamId!, _selected.toList()),
+    );
     // 처음 고른 역할이면 기본 선호 역할로도 기억해 둔다 (다음 팀에서 미리 체크되게)
-    if (TempStore.myRoles.value.isEmpty) TempStore.myRoles.value = _selected.toList();
-
+    if (TempStore.myRoles.value.isEmpty) {
+      TempStore.myRoles.value = _selected.toList();
+      _saveInBackground(
+        TeamService.saveMyDefaultRoles(_selected.toList()),
+      ); // Firestore users에도 저장
+    }
     // 방금 만들거나 참여한 팀을 "지금 보는 팀"으로 정한다 (08 팀 홈에 이 팀이 보이게)
     final team = TempStore.teamById(widget.teamId!);
     if (team != null) TeamStore.openTeam(team);
@@ -97,7 +103,9 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
     final messenger = ScaffoldMessenger.of(context);
     save.catchError((Object e) {
       debugPrint('역할 저장 오류: $e');
-      messenger.showSnackBar(const SnackBar(content: Text('역할을 저장하지 못했어요. 인터넷 연결을 확인해 주세요.')));
+      messenger.showSnackBar(
+        const SnackBar(content: Text('역할을 저장하지 못했어요. 인터넷 연결을 확인해 주세요.')),
+      );
     });
   }
 
@@ -116,7 +124,8 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
             ),
       body: Column(
         children: [
-          if (!_isTeamMode && !widget.editMode) const OnboardingProgress(step: 1),
+          if (!_isTeamMode && !widget.editMode)
+            const OnboardingProgress(step: 1),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
@@ -130,11 +139,14 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
                       ? '지난번에 고른 역할을 미리 체크해 뒀어요 · 선택 ${_selected.length}개'
                       : '여러 개 골라도 돼요 · 선택 ${_selected.length}개',
                 ),
-                for (final group in OnboardingRolesScreen.roleGroups.entries) ...[
+                for (final group
+                    in OnboardingRolesScreen.roleGroups.entries) ...[
                   const SizedBox(height: 16),
                   Text(
                     group.key,
-                    style: AppTextStyles.caption13Medium.copyWith(color: AppColors.textSecondary),
+                    style: AppTextStyles.caption13Medium.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -164,7 +176,9 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
               child: AppButton(
-                label: widget.editMode ? '저장' : (_isTeamMode ? '이대로 시작하기' : '다음'),
+                label: widget.editMode
+                    ? '저장'
+                    : (_isTeamMode ? '이대로 시작하기' : '다음'),
                 onPressed: _next,
                 expand: true,
               ),

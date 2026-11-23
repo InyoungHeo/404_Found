@@ -44,6 +44,7 @@ class _EventFormScreenState extends State<EventFormScreen> {
   bool _allDay = false;
   EventRepeat _repeat = EventRepeat.none;
   bool _isPublic = false;
+  bool _saving = false;
   String? _titleError;
 
   bool get _isTeam => _type == 0;
@@ -105,7 +106,13 @@ class _EventFormScreenState extends State<EventFormScreen> {
       if (picked == null) return;
       time = picked;
     }
-    final value = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    final value = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
     setState(() {
       if (start) {
         // 시작을 옮기면 길이를 유지한 채 종료도 같이 옮긴다
@@ -123,22 +130,25 @@ class _EventFormScreenState extends State<EventFormScreen> {
       ? (dateOnly(_start), DateTime(_end.year, _end.month, _end.day, 23, 59))
       : (_start, _end);
 
-  void _save() {
+  /// 일정 저장 (Firestore) — 저장이 끝난 뒤 화면을 닫는다.
+  Future<void> _save() async {
+    if (_saving) return;
     final title = _title.text.trim();
     setState(() => _titleError = title.isEmpty ? '제목을 입력해 주세요' : null);
     if (_titleError != null) return;
     final (start, end) = _range;
     if (!end.isAfter(start)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('종료가 시작보다 늦어야 해요')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('종료가 시작보다 늦어야 해요')));
       return;
     }
     final event = Event(
       id: _original?.id ?? TeamStore.newEventId(),
       title: title,
       type: _isTeam ? EventType.team : EventType.personal,
-      ownerId: _isTeam ? (_original?.ownerId ?? TeamStore.myUid) : TeamStore.myUid,
+      ownerId: _isTeam
+          ? (_original?.ownerId ?? TeamStore.myUid)
+          : TeamStore.myUid,
       startAt: start,
       endAt: end,
       allDay: !_isTeam && _allDay,
@@ -148,12 +158,24 @@ class _EventFormScreenState extends State<EventFormScreen> {
       memo: _memo.text.trim().isEmpty ? null : _memo.text.trim(),
       createdBy: _original?.createdBy ?? TeamStore.myUid,
     );
-    if (_original == null) {
-      TeamStore.addEvent(event);
-    } else {
-      TeamStore.updateEvent(event);
+    setState(() => _saving = true);
+    try {
+      if (_original == null) {
+        await TeamStore.addEvent(event); // 새 일정 저장
+      } else {
+        await TeamStore.updateEvent(event); // 기존 일정 수정
+      }
+      if (!mounted) return;
+      context.pop();
+    } catch (e) {
+      debugPrint('일정 저장 오류: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('일정을 저장하지 못했어요. 다시 시도해 주세요.')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    context.pop();
   }
 
   @override
@@ -161,8 +183,13 @@ class _EventFormScreenState extends State<EventFormScreen> {
     final (start, end) = _range;
     // 팀 일정일 때만: 그 시간에 개인 일정이 있는 다른 팀원
     final conflicts = _isTeam
-        ? conflictOwners(start, end, TeamStore.events.value,
-            exceptEventId: _original?.id, exceptOwner: TeamStore.myUid)
+        ? conflictOwners(
+            start,
+            end,
+            TeamStore.events.value,
+            exceptEventId: _original?.id,
+            exceptOwner: TeamStore.myUid,
+          )
         : const <String>[];
     final label = AppTextStyles.body14Medium;
 
@@ -177,7 +204,12 @@ class _EventFormScreenState extends State<EventFormScreen> {
           children: [
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 8, AppSpacing.screenH, 16),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenH,
+                  8,
+                  AppSpacing.screenH,
+                  16,
+                ),
                 children: [
                   AppSegmentedControl(
                     options: const ['팀 일정', '개인 일정'],
@@ -205,7 +237,9 @@ class _EventFormScreenState extends State<EventFormScreen> {
                       Expanded(
                         child: _PickBox(
                           label: '시작',
-                          text: _allDay ? formatMonthDayWeekday(_start) : formatMonthDayWeekdayTime(_start),
+                          text: _allDay
+                              ? formatMonthDayWeekday(_start)
+                              : formatMonthDayWeekdayTime(_start),
                           onTap: () => _pick(start: true),
                         ),
                       ),
@@ -213,7 +247,9 @@ class _EventFormScreenState extends State<EventFormScreen> {
                       Expanded(
                         child: _PickBox(
                           label: '종료',
-                          text: _allDay ? formatMonthDayWeekday(_end) : formatMonthDayWeekdayTime(_end),
+                          text: _allDay
+                              ? formatMonthDayWeekday(_end)
+                              : formatMonthDayWeekdayTime(_end),
                           onTap: () => _pick(start: false),
                         ),
                       ),
@@ -225,15 +261,31 @@ class _EventFormScreenState extends State<EventFormScreen> {
                   DropdownButtonFormField<EventRepeat>(
                     initialValue: _repeat,
                     items: const [
-                      DropdownMenuItem(value: EventRepeat.none, child: Text('안 함')),
-                      DropdownMenuItem(value: EventRepeat.weekly, child: Text('매주')),
+                      DropdownMenuItem(
+                        value: EventRepeat.none,
+                        child: Text('안 함'),
+                      ),
+                      DropdownMenuItem(
+                        value: EventRepeat.weekly,
+                        child: Text('매주'),
+                      ),
                     ],
-                    onChanged: (v) => setState(() => _repeat = v ?? EventRepeat.none),
+                    onChanged: (v) =>
+                        setState(() => _repeat = v ?? EventRepeat.none),
                   ),
                   const SizedBox(height: 16),
-                  AppInput(label: '장소 · 링크 (선택)', hint: '예: 학생회관 2층 / Zoom 링크', controller: _location),
+                  AppInput(
+                    label: '장소 · 링크 (선택)',
+                    hint: '예: 학생회관 2층 / Zoom 링크',
+                    controller: _location,
+                  ),
                   const SizedBox(height: 16),
-                  AppInput(label: '메모 (선택)', hint: '예: 각자 자료 5분씩 공유', controller: _memo, maxLines: 2),
+                  AppInput(
+                    label: '메모 (선택)',
+                    hint: '예: 각자 자료 5분씩 공유',
+                    controller: _memo,
+                    maxLines: 2,
+                  ),
                   if (!_isTeam) ...[
                     const SizedBox(height: 16),
                     _SwitchRow(
@@ -245,14 +297,25 @@ class _EventFormScreenState extends State<EventFormScreen> {
                   ],
                   if (conflicts.isNotEmpty) ...[
                     const SizedBox(height: 16),
-                    _ConflictBox(names: conflicts.map(TeamStore.memberName).toList()),
+                    _ConflictBox(
+                      names: conflicts.map(TeamStore.memberName).toList(),
+                    ),
                   ],
                 ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 8, AppSpacing.screenH, 16),
-              child: AppButton(label: '저장', expand: true, onPressed: _save),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenH,
+                8,
+                AppSpacing.screenH,
+                16,
+              ),
+              child: AppButton(
+                label: _saving ? '저장 중...' : '저장',
+                expand: true,
+                onPressed: _saving ? null : _save,
+              ),
             ),
           ],
         ),
@@ -263,7 +326,11 @@ class _EventFormScreenState extends State<EventFormScreen> {
 
 /// 라벨 + 누르면 날짜·시각을 고르는 칸
 class _PickBox extends StatelessWidget {
-  const _PickBox({required this.label, required this.text, required this.onTap});
+  const _PickBox({
+    required this.label,
+    required this.text,
+    required this.onTap,
+  });
 
   final String label;
   final String text;
@@ -303,7 +370,12 @@ class _PickBox extends StatelessWidget {
 
 /// 제목(+ 설명) + 스위치 한 줄
 class _SwitchRow extends StatelessWidget {
-  const _SwitchRow({required this.title, required this.value, required this.onChanged, this.subtitle});
+  const _SwitchRow({
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.subtitle,
+  });
 
   final String title;
   final String? subtitle;
@@ -320,7 +392,12 @@ class _SwitchRow extends StatelessWidget {
             children: [
               Text(title, style: AppTextStyles.body14Medium),
               if (subtitle != null)
-                Text(subtitle!, style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary)),
+                Text(
+                  subtitle!,
+                  style: AppTextStyles.caption12.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
             ],
           ),
         ),
@@ -350,18 +427,28 @@ class _ConflictBox extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.warning_amber_rounded, size: 20, color: AppColors.alert),
+              const Icon(
+                Icons.warning_amber_rounded,
+                size: 20,
+                color: AppColors.alert,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('이 시간에 ${names.join(', ')} 일정이 있어요',
-                        style: AppTextStyles.body14Medium.copyWith(color: AppColors.alert)),
+                    Text(
+                      '이 시간에 ${names.join(', ')} 일정이 있어요',
+                      style: AppTextStyles.body14Medium.copyWith(
+                        color: AppColors.alert,
+                      ),
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       '그래도 저장하거나, AI에게 모두 되는 시간을 물어볼 수 있어요.',
-                      style: AppTextStyles.caption12.copyWith(color: AppColors.alert),
+                      style: AppTextStyles.caption12.copyWith(
+                        color: AppColors.alert,
+                      ),
                     ),
                   ],
                 ),

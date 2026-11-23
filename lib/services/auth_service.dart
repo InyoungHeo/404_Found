@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../data/team_store.dart';
 import '../data/temp_store.dart';
 import '../models/app_user.dart';
+import '../models/team.dart';
 
 class AuthService {
   AuthService._();
@@ -138,6 +139,11 @@ class AuthService {
     TempStore.myName.value = profile.name;
     TempStore.myEmail.value = user.email ?? profile.email;
     TempStore.myRoles.value = profile.preferredRoles;
+    // 07에서 저장해 둔 내 시간표·시험기간, 25 "일정 내용 공개" 설정
+    TempStore.myWeeklyCells.value = readWeeklyCells(data['weeklyCells']);
+    TempStore.myPeriods.value = readPeriods(user.uid, data['periods']);
+    TempStore.showEventDetails.value =
+        data['scheduleIsPublic'] as bool? ?? false;
   }
 
   /// 로그아웃 (25 마이페이지)
