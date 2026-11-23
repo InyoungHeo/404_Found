@@ -19,7 +19,10 @@ import 'onboarding_widgets.dart';
 ///   내 일정을 아직 입력하지 않았으면 07로, 입력했으면 08 팀 홈으로 간다.
 ///
 /// 마이페이지(25)의 "선호 역할 수정"에서도 06을 연다.
-/// TODO(묶음 B): 06 → users/{uid}.preferredRoles, 06-1 → projects/{id}/members/{uid}.skills 저장
+///
+/// 저장 위치: 06 → users/{uid}.preferredRoles (TeamService.saveMyDefaultRoles),
+///          06-1 → teams/{teamId}/members/{uid}.preferredRoles (TeamService.saveTeamRoles)
+/// 06-1에서 처음 고른 역할은 기본 선호 역할(users)로도 저장한다.
 class OnboardingRolesScreen extends StatefulWidget {
   const OnboardingRolesScreen({super.key, this.teamId, this.editMode = false});
 
@@ -131,7 +134,10 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
               children: [
                 OnboardingTitle(
-                  stepLabel: _isTeamMode ? '$teamName · 역할 확인' : '1 / 2 · 선택',
+                  // 06-1: 팀 이름 · 역할 확인 / 06 온보딩: 1 / 2 · 선택 / 25에서 수정: 숨김
+                  stepLabel: _isTeamMode
+                      ? '$teamName · 역할 확인'
+                      : (widget.editMode ? null : '1 / 2 · 선택'),
                   title: _isTeamMode
                       ? '이 팀에서 맡고 싶은\n역할은 뭔가요?'
                       : '팀플에서 주로 맡고 싶은\n역할은 뭔가요?',

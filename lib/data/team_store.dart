@@ -8,12 +8,21 @@ import '../logic/task_logic.dart';
 import '../models/models.dart';
 import '../services/event_service.dart';
 import '../services/schedule_service.dart';
-import '../services/task_services.dart';
+import '../services/task_service.dart';
 import '../services/team_service.dart';
 import 'sample_team_data.dart';
 import 'temp_store.dart';
 
-/// 팀 데이터 Firestore 연결
+/// 팀 안 데이터를 모아 두는 곳 (08 팀 홈 ~ 26 알림).
+///
+/// 화면은 데이터를 직접 갖지 않고 **반드시 여기서** 읽고 바꾼다.
+/// 값이 바뀌면 그 값을 보고 있는 화면이 저절로 다시 그려진다 (ValueNotifier).
+///
+/// 데이터가 오는 곳
+/// - Firestore 실시간 구독: 팀원(members), 업무(tasks), 팀 일정(events)
+///   + 팀원 문서에 든 07 시간표·시험기간을 달력에 합친다 (syncMySchedule)
+/// - 아직 앱 메모리(예시 데이터 스위치에 따라 빈 값): 과제물·댓글·평가 기준·AI 평가·AI 제안·알림
+///   TODO(Firebase 연결 후): 위 항목도 Firestore 구독으로 바꾼다. 화면 파일은 고치지 않아도 된다.
 class TeamStore {
   TeamStore._();
 
@@ -26,13 +35,14 @@ class TeamStore {
   /// 현재 선택한 팀의 일정 실시간 구독 (teams/{teamId}/events)
   static StreamSubscription<List<Event>>? _eventsSub;
 
-  /// 로그인한 내 Firebase UID
+  /// 로그인한 내 Firebase uid (로그인 안 했으면 빈 글자)
   static String get myUid => TeamService.myUid ?? '';
 
-  /// 오늘 날짜
+  /// 오늘 날짜.
+  /// 예시 데이터 스위치(useSampleData)가 꺼져 있으면 실제 오늘, 켜져 있으면 2026-10-21 (sample_team_data.dart)
   static DateTime get today => sampleToday;
 
-  /// 지금 시각
+  /// 지금 시각 = "오늘" 날짜 + 실제 시:분 (과제물 올린 시각·댓글 시각에 쓴다)
   static DateTime get now {
     final t = DateTime.now();
     return DateTime(
@@ -48,15 +58,15 @@ class TeamStore {
   /// 지금 보고 있는 팀
   static final ValueNotifier<Team> team = ValueNotifier(sampleTeamInfo());
 
-  /// 팀원 목록
+  /// 팀원 목록 (Firestore teams/{teamId}/members 실시간). 순서 = 달력 점·차트 색 순서
   static final ValueNotifier<List<TeamMember>> members = ValueNotifier(
     sampleMembers(TempStore.myRoles.value),
   );
 
-  /// 업무 목록
+  /// 업무 목록 (Firestore teams/{teamId}/tasks 실시간)
   static final ValueNotifier<List<Task>> tasks = ValueNotifier(<Task>[]);
 
-  /// 일정 목록
+  /// 달력에 보이는 일정 전체 = 팀 일정(Firestore) + 팀원 모두의 07 시간표·시험기간
   static final ValueNotifier<List<Event>> events = ValueNotifier(
     sampleEvents(),
   );
@@ -65,37 +75,38 @@ class TeamStore {
   /// 화면이 보는 events = 이 팀 일정 + 팀원 모두의 07 시간표·시험기간 (syncMySchedule이 합친다)
   static List<Event> _teamEvents = sampleEvents();
 
-  /// 업무별 과제물 버전 목록
+  /// 업무별 과제물 버전 목록 {업무 id: [v1, v2 …]} (12)
   static final ValueNotifier<Map<String, List<Submission>>> submissions =
       ValueNotifier(sampleSubmissions());
 
-  /// AI 제안 목록
+  /// AI 제안 목록 (24)
   static final ValueNotifier<List<AiSuggestion>> suggestions = ValueNotifier(
     sampleSuggestions(),
   );
 
-  /// 평가 기준
+  /// 지금 팀의 평가 기준 (13). 저장할 때마다 버전이 1씩 올라간다.
   static final ValueNotifier<Criteria> criteria = ValueNotifier(
     sampleCriteria(),
   );
 
-  /// 업무별 AI 평가 결과
+  /// 업무별 AI 평가 결과 {업무 id: [평가 …]} (15, 18, 19)
   static final ValueNotifier<Map<String, List<AiEvaluation>>> evaluations =
       ValueNotifier(sampleEvaluations());
 
-  /// 업무별 피드백 댓글
+  /// 업무별 피드백 댓글 {업무 id: [댓글 …]} (12-2)
   static final ValueNotifier<Map<String, List<FeedbackComment>>> comments =
       ValueNotifier(sampleComments());
 
-  /// 내 알림 목록
+  /// 내 알림 목록 (26). TODO(Firebase 연결 후): users/{uid}/notifications 실시간 구독
   static final ValueNotifier<List<AppNotification>> notifications =
       ValueNotifier(sampleNotifications());
 
-  /// 안 읽은 알림 수
+  /// 안 읽은 알림 수 (팀 홈 종 위 숫자)
   static int get unreadCount =>
       notifications.value.where((n) => !n.read).length;
 
-  /// 여러 값 중 하나라도 바뀌면 화면 다시 그리기
+  /// 여러 값 중 하나라도 바뀌면 화면을 다시 그릴 때 쓴다.
+  /// 사용 예: `ListenableBuilder(listenable: TeamStore.all, builder: ...)`
   static final Listenable all = Listenable.merge([
     team,
     members,
@@ -109,7 +120,8 @@ class TeamStore {
     notifications,
   ]);
 
-  /// 로그아웃할 때 팀 안 데이터 초기화
+  /// 로그아웃할 때 팀 안 데이터를 처음 상태로 되돌린다.
+  /// 실시간 구독을 모두 끊어서, 앞 계정의 업무·일정·팀원이 다음 계정 화면에 남지 않게 한다.
   static void reset() {
     team.value = sampleTeamInfo();
 
@@ -137,7 +149,9 @@ class TeamStore {
 
   // ───────────── 읽기 ─────────────
 
-  /// 팀 목록에서 선택한 팀 열기
+  /// 팀 목록(03)에서 고른 팀을 연다.
+  /// 이전 팀 구독을 끊고, 이 팀의 팀원·업무·일정을 Firestore에서 실시간으로 받기 시작한다.
+  /// (구독 도중 다른 팀을 열었으면, 늦게 도착한 이전 팀 데이터는 무시한다)
   static void openTeam(Team selected) {
     team.value = selected;
 
@@ -157,6 +171,7 @@ class TeamStore {
         syncMySchedule();
       },
       onError: (error) {
+        debugPrint('팀원 불러오기 오류: $error');
         if (team.value.id != selected.id) {
           return;
         }
@@ -179,6 +194,7 @@ class TeamStore {
         tasks.value = teamTasks;
       },
       onError: (error) {
+        debugPrint('업무 불러오기 오류: $error');
         if (team.value.id != selected.id) {
           return;
         }
@@ -213,7 +229,13 @@ class TeamStore {
     syncMySchedule();
   }
 
-  /// 내 일정을 팀 일정 목록에 반영
+  /// 달력 일정(events)을 다시 합친다: 팀 일정 + 내 시간표 + 다른 팀원 시간표.
+  ///
+  /// 그래야 08 이번 주, 20 달력, 22 겹침 경고, 23 회의 시간 찾기, 10 담당자 추천이
+  /// 팀원 모두의 수업·알바·시험기간을 보고 계산한다.
+  /// - 시간표 칸 → 매주 반복 개인 일정 (1년 전 주부터 반복되게 해서 지난 달력에도 보인다)
+  /// - 시험기간 · 특정 날짜 → 하루 종일 개인 일정 (마지막 날 23:59까지)
+  /// 부르는 때: 팀 일정·팀원이 바뀔 때, 07 저장, 25 일정 공개 스위치
   static void syncMySchedule() {
     // 매주 반복 일정은 1년 전 주부터 반복되게 해서 지난 달력에도 보이게 한다.
     final anchor = weekOf(today.subtract(const Duration(days: 364))).first;
@@ -264,7 +286,7 @@ class TeamStore {
     ];
   }
 
-  /// id로 업무 찾기
+  /// id로 업무 찾기 (없으면 null)
   static Task? taskById(String id) {
     for (final t in tasks.value) {
       if (t.id == id) return t;
@@ -272,7 +294,7 @@ class TeamStore {
     return null;
   }
 
-  /// uid로 팀원 찾기
+  /// uid로 팀원 찾기 (없으면 null)
   static TeamMember? memberById(String uid) {
     for (final m in members.value) {
       if (m.uid == uid) return m;
@@ -280,7 +302,7 @@ class TeamStore {
     return null;
   }
 
-  /// uid → 이름
+  /// uid → 화면에 보일 이름 (팀원이 아니면 '알 수 없음')
   static String memberName(String uid) => memberById(uid)?.name ?? '알 수 없음';
 
   /// 팀 일정과 시간이 겹치는 사람 이름 목록 (08 홈 배지, 20 달력 안내).
@@ -294,52 +316,52 @@ class TeamStore {
     ];
   }
 
-  /// 팀원 색 순서
+  /// 팀원 색 순서 번호 (members 순서, 없으면 0)
   static int memberIndex(String uid) {
     final i = members.value.indexWhere((m) => m.uid == uid);
     return i < 0 ? 0 : i;
   }
 
-  /// 최신 과제물
+  /// 업무의 최신 과제물 (없으면 null)
   static Submission? latestSubmission(String taskId) {
     final list = submissions.value[taskId];
     if (list == null || list.isEmpty) return null;
     return list.reduce((a, b) => a.version >= b.version ? a : b);
   }
 
-  /// 과제물 버전 목록
+  /// 업무의 과제물 버전 목록 (v1, v2 … 순서)
   static List<Submission> submissionsOf(String taskId) =>
       [...?submissions.value[taskId]]
         ..sort((a, b) => a.version.compareTo(b.version));
 
-  /// 업무 평가 목록
+  /// 업무의 평가 목록 (오래된 것부터)
   static List<AiEvaluation> evaluationsOf(String taskId) =>
       [...?evaluations.value[taskId]]..sort(
         (a, b) =>
             (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0)),
       );
 
-  /// 특정 버전 평가
+  /// 그 과제물 버전의 가장 최근 평가 (없으면 null)
   static AiEvaluation? evaluationFor(String taskId, int version) {
     final list = evaluationsOf(taskId)
         .where((e) => e.submissionVersion == version);
     return list.isEmpty ? null : list.last;
   }
 
-  /// 최신 평가
+  /// 업무의 가장 최근 평가 (없으면 null)
   static AiEvaluation? latestEvaluation(String taskId) {
     final list = evaluationsOf(taskId);
     return list.isEmpty ? null : list.last;
   }
 
-  /// 피드백 댓글
+  /// 업무의 피드백 댓글 (최신순)
   static List<FeedbackComment> commentsOf(String taskId) =>
       [...?comments.value[taskId]]..sort(
         (a, b) =>
             (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
       );
 
-  /// 처리되지 않은 AI 제안
+  /// 아직 처리 안 한 AI 제안 중 첫 번째 (없으면 null)
   static AiSuggestion? get pendingSuggestion {
     for (final s in suggestions.value) {
       if (s.status == SuggestionStatus.pending) return s;
@@ -347,35 +369,38 @@ class TeamStore {
     return null;
   }
 
-  /// 팀장 여부
+  /// 내가 이 팀의 팀장인지 (팀을 만든 사람 = 팀장)
   static bool get iAmLeader => team.value.isLeader(myUid);
 
-  // ───────────── 업무 ─────────────
+  // ───────────── 업무 (09~11) — Firestore 저장 ─────────────
+  // 저장하면 실시간 구독(watchTasks)이 새 목록을 받아 화면이 저절로 바뀐다.
 
-  /// 새 업무 id
+  /// 새 업무 id (Firestore 문서 id로도 쓴다)
   static String newTaskId() => 'task-${DateTime.now().microsecondsSinceEpoch}';
 
-  /// 업무 추가
+  /// 업무 추가 (10 새 업무)
   static Future<void> addTask(Task task) async {
     await TaskService.createTask(teamId: team.value.id, task: task);
   }
 
-  /// 업무 수정
+  /// 업무 수정 (10 업무 수정, 11 담당자 변경, 24 AI 제안 승인)
   static Future<void> updateTask(Task task) async {
     await TaskService.updateTask(teamId: team.value.id, task: task);
   }
 
-  /// 업무 삭제
+  /// 업무 삭제 (11 ··· 메뉴)
   static Future<void> deleteTask(String taskId) async {
     await TaskService.deleteTask(teamId: team.value.id, taskId: taskId);
   }
 
-  /// 완료 ↔ 할 일 변경
+  /// 완료 ↔ 할 일 바꾸기 (09 동그라미 체크)
+  /// 완료하면 완료 시각을 적고, 되돌리면 지운다. (마감 준수율 계산에 쓴다)
   static Future<void> toggleDone(String taskId) async {
     final task = taskById(taskId);
     if (task == null) return;
 
     final updated = task.isDone
+        // 되돌릴 때: copyWith는 null을 "안 바꿈"으로 보기 때문에 완료 시각 없이 새로 만든다.
         ? Task(
             id: task.id,
             title: task.title,
@@ -394,7 +419,7 @@ class TeamStore {
     await updateTask(updated);
   }
 
-  // ───────────── 과제물 · 피드백 · 평가 ─────────────
+  // ───────────── 과제물 · 피드백 · 평가 (12~15) — 아직 앱 메모리 ─────────────
 
   /// 올린 PDF 파일 내용 (과제물 id → 파일). 14 AI 평가 중에서 Gemini에 보낸다.
   /// ⚠️ 앱을 끄면 사라진다.
@@ -437,6 +462,8 @@ class TeamStore {
     return submission;
   }
 
+  /// 피드백 댓글 남기기 (12-1, 12-2 아래 입력칸)
+  /// 답글은 수정 요청이 될 수 없다 (원래 댓글에서 해결 표시)
   static void addComment(
     String taskId, {
     required String text,
@@ -460,6 +487,7 @@ class TeamStore {
     };
   }
 
+  /// 수정 요청을 해결됨 ↔ 미해결로 바꾸기 (12-2 "해결로 표시")
   static void toggleResolved(String taskId, String commentId) {
     comments.value = {
       ...comments.value,
@@ -481,6 +509,7 @@ class TeamStore {
     };
   }
 
+  /// 평가 기준 저장 (13 "저장") — 새 버전이 된다. 이전 평가 점수는 그때 버전 그대로 남는다.
   static void saveCriteria(List<CriteriaItem> items) {
     criteria.value = Criteria(
       version: criteria.value.version + 1,
@@ -497,6 +526,11 @@ class TeamStore {
     );
   }
 
+  /// AI 평가 결과 저장 (14 AI 평가 중 → 15 결과)
+  ///
+  /// ⚠️ 지금은 예시 점수를 만든다 (logic/evaluation_logic.dart의 makeSampleEvaluation).
+  /// TODO(AI 평가 화면 연결 후): GeminiService().evaluate 결과를
+  ///   Firestore(teams/{teamId}/tasks/{taskId}/evaluations)에 저장하고, 앱은 그 결과를 읽는다.
   static void addEvaluation(String taskId, AiEvaluation evaluation) {
     evaluations.value = {
       ...evaluations.value,
@@ -511,11 +545,14 @@ class TeamStore {
     );
   }
 
-  // ───────────── 일정 · AI 제안 ─────────────
+  // ───────────── 일정 (20~23) — Firestore 저장 · AI 제안 (24) ─────────────
+  // 일정을 저장하면 실시간 구독(watchEvents)이 새 목록을 받아 화면이 저절로 바뀐다.
 
+  /// 새 일정 id (Firestore 문서 id로도 쓴다)
   static String newEventId() =>
       'event-${DateTime.now().microsecondsSinceEpoch}';
 
+  /// id로 일정 찾기 (없으면 null)
   static Event? eventById(String id) {
     for (final e in events.value) {
       if (e.id == id) return e;
@@ -523,18 +560,23 @@ class TeamStore {
     return null;
   }
 
+  /// 일정 추가 (22 저장, 23 "①로 팀 일정 추가") → Firestore에 저장
   static Future<void> addEvent(Event event) async {
     await EventService.createEvent(teamId: team.value.id, event: event);
   }
 
+  /// 일정 수정 (22 수정 모드) → Firestore에 저장
   static Future<void> updateEvent(Event event) async {
     await EventService.updateEvent(teamId: team.value.id, event: event);
   }
 
+  /// 일정 삭제 (21) → Firestore에서 삭제
   static Future<void> deleteEvent(String eventId) async {
     await EventService.deleteEvent(teamId: team.value.id, eventId: eventId);
   }
 
+  /// AI 제안 승인 (24) — 제안대로 업무를 바꾸고 제안을 "승인됨"으로 표시한다.
+  /// 팀장만 승인할 수 있다 (화면에서 막는다).
   static Future<void> approveSuggestion(String suggestionId) async {
     final suggestion = suggestions.value
         .where((s) => s.id == suggestionId)
@@ -581,6 +623,7 @@ class TeamStore {
     );
   }
 
+  /// AI 제안 거절 (24 취소와는 다르게, 다시 보이지 않게 할 때)
   static void rejectSuggestion(String suggestionId) {
     final suggestion = suggestions.value
         .where((s) => s.id == suggestionId)
@@ -609,8 +652,10 @@ class TeamStore {
     ];
   }
 
-  // ───────────── 마이페이지 · 알림 ─────────────
+  // ───────────── 마이페이지 · 알림 (25~26) ─────────────
 
+  /// 내 기본 선호 역할 바꾸기 (25 "선호 역할 수정")
+  /// 지금 팀에서 보이는 내 역할(25-1, AI 추천)도 같이 바꾼다.
   static void updateMyRoles(List<String> roles) {
     TempStore.myRoles.value = roles;
     TempStore.teamRoles[team.value.id] = roles;
@@ -643,12 +688,14 @@ class TeamStore {
     });
   }
 
+  /// 알림 하나 읽음으로 (26에서 눌렀을 때)
   static void markRead(String id) {
     notifications.value = [
       for (final n in notifications.value) n.id == id ? _read(n) : n,
     ];
   }
 
+  /// 모두 읽음 (26 "모두 읽음")
   static void markAllRead() {
     notifications.value = [for (final n in notifications.value) _read(n)];
   }
@@ -663,6 +710,9 @@ class TeamStore {
     createdAt: n.createdAt,
   );
 
+  /// 앱 안에서 알림 하나 만들기 (승인·평가 완료·기준 변경 때)
+  /// 25에서 "팀 변경·피드백 알림"을 껐으면 마감 알림 말고는 만들지 않는다.
+  /// TODO(알림 연결 후): 마감 리마인드(D-3·D-1·당일·지연)와 Firestore 저장
   static void addNotification(
     NotificationType type,
     String title,

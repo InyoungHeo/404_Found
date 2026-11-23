@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import '../data/temp_store.dart';
 import '../models/models.dart';
@@ -13,14 +14,14 @@ import 'schedule_service.dart';
 /// Firestore 구조
 /// ```
 /// teams/{teamId}                팀 정보 (name, course, ownerId, memberIds, inviteCode, finalDueAt, createdAt)
-/// teams/{teamId}/members/{uid}  팀원 정보 (name, preferredRoles, tools, joinedAt) — 06-1에서 고른 역할
+/// teams/{teamId}/members/{uid}  팀원 정보 (name, preferredRoles, tools, joinedAt,
+///                               weeklyCells·periods·scheduleIsPublic = 07 내 시간표, ScheduleService가 저장)
 /// users/{uid}.preferredRoles    내 기본 선호 역할 (06, 25 "선호 역할 수정")
 /// ```
 ///
-/// 화면은 지금처럼 TempStore.myTeams를 보면 된다.
+/// 화면은 TempStore.myTeams를 보면 된다.
 /// 로그인하면 start()가 "내가 속한 팀"을 실시간으로 받아 TempStore.myTeams에 넣어 준다.
-///
-/// ⚠️ 팀 안의 업무·일정·평가는 아직 예시 데이터(TeamStore)다. 다음 단계(③)에서 연결한다.
+/// 팀 안의 업무·일정은 TaskService·EventService, 팀원 목록 실시간 구독은 watchMembers (TeamStore가 부른다).
 class TeamService {
   TeamService._();
 
@@ -59,6 +60,9 @@ class TeamService {
                     ),
                   );
             TempStore.myTeams.value = teams;
+          }, onError: (Object e) {
+            // 실패해도 앱이 멈추지 않게 원인만 터미널에 남긴다 (예: 보안 규칙 permission-denied)
+            debugPrint('팀 목록 불러오기 오류: $e');
           });
     });
   }
@@ -153,6 +157,8 @@ class TeamService {
     };
   }
 
+  /// 그 팀의 팀원 목록을 실시간으로 받는다 (teams/{teamId}/members).
+  /// 팀원이 참여하거나 역할·07 시간표를 바꾸면 바로 새 목록이 다시 들어온다. (TeamStore.openTeam이 부른다)
   static Stream<List<TeamMember>> watchMembers(String teamId) {
     return _teams
         .doc(teamId)
