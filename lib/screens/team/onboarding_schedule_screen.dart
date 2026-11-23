@@ -5,6 +5,7 @@ import '../../data/team_store.dart';
 import '../../data/temp_store.dart';
 import '../../models/models.dart';
 import '../../router/routes.dart';
+import '../../services/schedule_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -19,7 +20,11 @@ import 'onboarding_widgets.dart';
 /// 팀원에게는 "내용 비공개" 일정으로 보인다.
 /// TODO(묶음 B): 칠한 칸·기간을 Firestore events(개인 일정)로 저장
 class OnboardingScheduleScreen extends StatefulWidget {
-  const OnboardingScheduleScreen({super.key, this.goHomeAfter = false, this.editMode = false});
+  const OnboardingScheduleScreen({
+    super.key,
+    this.goHomeAfter = false,
+    this.editMode = false,
+  });
 
   /// true: 25 마이페이지 내 일정 "수정"으로 들어온 경우 — 저장하면 마이페이지로 돌아간다
   final bool editMode;
@@ -29,7 +34,8 @@ class OnboardingScheduleScreen extends StatefulWidget {
   final bool goHomeAfter;
 
   @override
-  State<OnboardingScheduleScreen> createState() => _OnboardingScheduleScreenState();
+  State<OnboardingScheduleScreen> createState() =>
+      _OnboardingScheduleScreenState();
 }
 
 class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
@@ -63,7 +69,7 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
           id: 'period-${DateTime.now().millisecondsSinceEpoch}',
           title: name,
           type: EventType.personal,
-          ownerId: 'me',
+          ownerId: TeamStore.myUid,
           startAt: range.start,
           endAt: range.end,
           allDay: true,
@@ -86,7 +92,10 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
           decoration: const InputDecoration(hintText: '예: 중간고사, MT'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('취소'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(context, controller.text.trim()),
             child: const Text('추가'),
@@ -103,7 +112,9 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
       isScrollControlled: true, // 키보드가 올라와도 창이 가려지지 않게
       backgroundColor: AppColors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
       ),
       builder: (context) => _OtherNameSheet(initial: _otherName),
     );
@@ -122,6 +133,15 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
     TempStore.myPeriods.value = _periods;
     // 입력한 내 일정을 달력·겹침 계산에 반영
     TeamStore.syncMySchedule();
+    // Firestore에 저장 (users/{나} + 내가 속한 팀들의 members/{나}).
+    // 화면은 기다리지 않고 넘어가고, 실패하면 안내만 띄운다.
+    final messenger = ScaffoldMessenger.of(context);
+    ScheduleService.saveMySchedule().catchError((Object e) {
+      debugPrint('내 일정 저장 오류: $e');
+      messenger.showSnackBar(
+        const SnackBar(content: Text('내 일정을 저장하지 못했어요. 인터넷 연결을 확인해 주세요.')),
+      );
+    });
     if (widget.editMode) {
       context.pop();
     } else {
@@ -131,7 +151,9 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final secondary = AppTextStyles.caption12.copyWith(color: AppColors.textSecondary);
+    final secondary = AppTextStyles.caption12.copyWith(
+      color: AppColors.textSecondary,
+    );
 
     return Scaffold(
       appBar: widget.editMode
@@ -170,7 +192,9 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
                           child: Text(
                             d,
                             textAlign: TextAlign.center,
-                            style: AppTextStyles.micro11.copyWith(color: AppColors.textSecondary),
+                            style: AppTextStyles.micro11.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ),
                     ],
@@ -191,22 +215,27 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
                   children: [
                     Text(
                       '칠할 종류',
-                      style: AppTextStyles.caption13Medium.copyWith(color: AppColors.textSecondary),
+                      style: AppTextStyles.caption13Medium.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                     _BrushChip(
                       label: WeeklyScheduleGrid.kindClass,
                       selected: _brush == WeeklyScheduleGrid.kindClass,
-                      onTap: () => setState(() => _brush = WeeklyScheduleGrid.kindClass),
+                      onTap: () =>
+                          setState(() => _brush = WeeklyScheduleGrid.kindClass),
                     ),
                     _BrushChip(
                       label: WeeklyScheduleGrid.kindJob,
                       selected: _brush == WeeklyScheduleGrid.kindJob,
-                      onTap: () => setState(() => _brush = WeeklyScheduleGrid.kindJob),
+                      onTap: () =>
+                          setState(() => _brush = WeeklyScheduleGrid.kindJob),
                     ),
                     _BrushChip(
                       label: _otherName == null ? '기타' : '기타: $_otherName',
                       colorKey: '기타',
-                      selected: _brush != WeeklyScheduleGrid.kindClass &&
+                      selected:
+                          _brush != WeeklyScheduleGrid.kindClass &&
                           _brush != WeeklyScheduleGrid.kindJob,
                       onTap: _pickOther,
                     ),
@@ -217,7 +246,12 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
                 const SizedBox(height: AppSpacing.gap),
                 Row(
                   children: [
-                    Expanded(child: Text('시험기간 · 특정 날짜', style: AppTextStyles.heading16)),
+                    Expanded(
+                      child: Text(
+                        '시험기간 · 특정 날짜',
+                        style: AppTextStyles.heading16,
+                      ),
+                    ),
                     AppButton(
                       label: '기간 추가',
                       icon: Icons.add_rounded,
@@ -239,7 +273,9 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
                         _PeriodChip(
                           period: p,
                           onRemove: () => setState(
-                            () => _periods = _periods.where((e) => e.id != p.id).toList(),
+                            () => _periods = _periods
+                                .where((e) => e.id != p.id)
+                                .toList(),
                           ),
                         ),
                     ],
@@ -247,7 +283,11 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
                 const SizedBox(height: AppSpacing.gap),
                 Row(
                   children: [
-                    const Icon(Icons.visibility_outlined, size: 16, color: AppColors.textSecondary),
+                    const Icon(
+                      Icons.visibility_outlined,
+                      size: 16,
+                      color: AppColors.textSecondary,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text('팀원에게는 "내용 비공개" 일정으로 보여요', style: secondary),
@@ -325,7 +365,9 @@ class _BrushChip extends StatelessWidget {
                 label,
                 style: selected
                     ? AppTextStyles.caption12Strong
-                    : AppTextStyles.caption13Medium.copyWith(color: AppColors.textSecondary),
+                    : AppTextStyles.caption13Medium.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
               ),
             ],
           ),
@@ -389,7 +431,9 @@ class _OtherNameSheetState extends State<_OtherNameSheet> {
           const SizedBox(height: 4),
           Text(
             '이 이름으로 계속 칠해져요',
-            style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
+            style: AppTextStyles.body14.copyWith(
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 16),
           AppInput(
@@ -401,7 +445,9 @@ class _OtherNameSheetState extends State<_OtherNameSheet> {
           const SizedBox(height: 16),
           Text(
             '이름은 나만 보여요. 팀원에게는 "내용 비공개"로 보여요.',
-            style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+            style: AppTextStyles.caption12.copyWith(
+              color: AppColors.textTertiary,
+            ),
           ),
           const SizedBox(height: 16),
           Row(
@@ -413,7 +459,11 @@ class _OtherNameSheetState extends State<_OtherNameSheet> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: AppButton(label: '확인', onPressed: _confirm, expand: true),
+                child: AppButton(
+                  label: '확인',
+                  onPressed: _confirm,
+                  expand: true,
+                ),
               ),
             ],
           ),
@@ -446,13 +496,19 @@ class _PeriodChip extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             formatRange(period.startAt, period.endAt),
-            style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
+            style: AppTextStyles.caption12.copyWith(
+              color: AppColors.textSecondary,
+            ),
           ),
           IconButton(
             onPressed: onRemove,
             tooltip: '삭제',
             visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close_rounded, size: 16, color: AppColors.textTertiary),
+            icon: const Icon(
+              Icons.close_rounded,
+              size: 16,
+              color: AppColors.textTertiary,
+            ),
           ),
         ],
       ),

@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../data/temp_store.dart';
 import '../models/models.dart';
+import 'schedule_service.dart';
 
 /// 팀 데이터 Firestore 연결 (03 팀 목록, 04 팀 만들기, 05 초대 코드 참여, 06·06-1 역할).
 ///
@@ -218,6 +219,8 @@ class TeamService {
     'name': _myDisplayName(user),
     'preferredRoles': TempStore.myRoles.value,
     'tools': const <String>[],
+    // 내 시간표·시험기간도 같이 넣어서, 팀원 달력에 바로 보이게
+    ...ScheduleService.myScheduleData(),
     'joinedAt': FieldValue.serverTimestamp(),
   };
 
