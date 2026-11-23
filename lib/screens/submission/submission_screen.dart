@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -54,25 +56,20 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
 
   /// 과제물 올리기 / 새 버전 올리기: 휴대폰에서 PDF를 고른다
   Future<void> _upload() async {
-    final FilePickerResult? picked;
+    // file_picker 12 이상: FilePicker.pickFile()로 한 개를 고르고, 내용은 readAsBytes()로 읽는다
+    PlatformFile? file;
+    Uint8List? bytes;
     try {
-      picked = await FilePicker.platform.pickFiles(
+      file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: const ['pdf'],
-        withData: true, // 파일 내용을 바로 받는다 (AI 평가에 보냄)
       );
+      if (file != null) bytes = await file.readAsBytes(); // 파일 내용 (AI 평가에 보냄)
     } catch (_) {
-      _snack('파일을 열지 못했어요. 다시 시도해 주세요.');
+      _snack('파일을 열지 못했어요. 다시 골라 주세요.');
       return;
     }
-    if (picked == null || picked.files.isEmpty) return; // 고르지 않고 닫음
-
-    final file = picked.files.single;
-    final bytes = file.bytes;
-    if (bytes == null) {
-      _snack('파일을 읽지 못했어요. 다시 골라 주세요.');
-      return;
-    }
+    if (file == null || bytes == null) return; // 고르지 않고 닫음
     if (!file.name.toLowerCase().endsWith('.pdf')) {
       _snack('PDF 파일만 올릴 수 있어요.');
       return;
