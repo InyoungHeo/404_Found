@@ -5,9 +5,9 @@ import 'package:teamaplus/logic/metrics_logic.dart';
 /// 평가지표 계산 규칙 테스트 (logic/metrics_logic.dart). 피그마 16~19 숫자와 같은지 확인한다.
 /// 실행: flutter test
 void main() {
-  final tasks = sampleTasks();
-  final evaluations = sampleEvaluations();
-  final members = sampleMembers(const []);
+  final tasks = demoTasks();
+  final evaluations = demoEvaluations();
+  final members = demoMembers(const []);
   final metrics = {for (final m in allMemberMetrics(members, tasks, evaluations)) m.member.uid: m};
 
   group('마감 준수율 (16, 17)', () {

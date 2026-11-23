@@ -31,8 +31,12 @@ class EventDetailScreen extends StatelessWidget {
           return Scaffold(
             appBar: const AppTopBar(title: '일정 상세'),
             body: Center(
-              child: Text('일정을 찾을 수 없어요',
-                  style: AppTextStyles.body14.copyWith(color: AppColors.textTertiary)),
+              child: Text(
+                '일정을 찾을 수 없어요',
+                style: AppTextStyles.body14.copyWith(
+                  color: AppColors.textTertiary,
+                ),
+              ),
             ),
           );
         }
@@ -66,11 +70,18 @@ class _Detail extends StatelessWidget {
       context: context,
       backgroundColor: AppColors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
       ),
       builder: (sheet) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 20, AppSpacing.screenH, 12),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenH,
+            20,
+            AppSpacing.screenH,
+            12,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -79,7 +90,9 @@ class _Detail extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 event.isTeamEvent ? '팀원 모두의 달력에서 사라져요' : '내 달력에서 사라져요',
-                style: AppTextStyles.caption13Medium.copyWith(color: AppColors.textSecondary),
+                style: AppTextStyles.caption13Medium.copyWith(
+                  color: AppColors.textSecondary,
+                ),
               ),
               const SizedBox(height: 16),
               AppButton(
@@ -101,8 +114,18 @@ class _Detail extends StatelessWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
-    context.pop();
-    TeamStore.deleteEvent(event.id);
+    try {
+      // Firestore에서 삭제가 끝난 뒤 상세 화면을 닫는다.
+      await TeamStore.deleteEvent(event.id);
+      if (!context.mounted) return;
+      context.pop();
+    } catch (e) {
+      debugPrint('일정 삭제 오류: $e');
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('일정을 삭제하지 못했어요. 다시 시도해 주세요.')),
+      );
+    }
   }
 
   @override
@@ -115,7 +138,9 @@ class _Detail extends StatelessWidget {
       appBar: AppTopBar(
         title: '일정 상세',
         actionText: _canEdit ? '수정' : null,
-        onAction: _canEdit ? () => context.push(Routes.eventEdit(event.id)) : null,
+        onAction: _canEdit
+            ? () => context.push(Routes.eventEdit(event.id))
+            : null,
       ),
       body: SafeArea(
         top: false,
@@ -123,13 +148,20 @@ class _Detail extends StatelessWidget {
           children: [
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 8, AppSpacing.screenH, 16),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenH,
+                  8,
+                  AppSpacing.screenH,
+                  16,
+                ),
                 children: [
                   Align(
                     alignment: Alignment.centerLeft,
                     child: event.isTeamEvent
                         ? const AppBadge('팀 일정', tone: AppBadgeTone.navy)
-                        : AppBadge('${TeamStore.memberName(event.ownerId)} · 개인 일정'),
+                        : AppBadge(
+                            '${TeamStore.memberName(event.ownerId)} · 개인 일정',
+                          ),
                   ),
                   const SizedBox(height: 8),
                   Text(event.titleFor(me), style: AppTextStyles.title22),
@@ -138,17 +170,31 @@ class _Detail extends StatelessWidget {
                     shadow: false,
                     child: Column(
                       children: [
-                        _Line(icon: Icons.schedule_rounded, child: Text(_timeText, style: AppTextStyles.body14Medium)),
+                        _Line(
+                          icon: Icons.schedule_rounded,
+                          child: Text(
+                            _timeText,
+                            style: AppTextStyles.body14Medium,
+                          ),
+                        ),
                         if (!hidden) ...[
                           _Line(
                             icon: Icons.place_outlined,
-                            child: Text(event.location ?? '장소 없음',
-                                style: event.location == null ? muted : AppTextStyles.body14),
+                            child: Text(
+                              event.location ?? '장소 없음',
+                              style: event.location == null
+                                  ? muted
+                                  : AppTextStyles.body14,
+                            ),
                           ),
                           _Line(
                             icon: Icons.notes_rounded,
-                            child: Text(event.memo ?? '메모 없음',
-                                style: event.memo == null ? muted : AppTextStyles.body14),
+                            child: Text(
+                              event.memo ?? '메모 없음',
+                              style: event.memo == null
+                                  ? muted
+                                  : AppTextStyles.body14,
+                            ),
                           ),
                         ],
                         _Line(
@@ -157,13 +203,17 @@ class _Detail extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: Text(
-                                  event.repeat == EventRepeat.weekly ? '매주 반복' : '반복 안 함',
+                                  event.repeat == EventRepeat.weekly
+                                      ? '매주 반복'
+                                      : '반복 안 함',
                                   style: AppTextStyles.body14,
                                 ),
                               ),
                               Text(
                                 '만든 사람 ${TeamStore.memberName(event.createdBy ?? event.ownerId)}',
-                                style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+                                style: AppTextStyles.caption12.copyWith(
+                                  color: AppColors.textTertiary,
+                                ),
                               ),
                             ],
                           ),
@@ -176,7 +226,12 @@ class _Detail extends StatelessWidget {
             ),
             if (_canEdit)
               Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 8, AppSpacing.screenH, 16),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenH,
+                  8,
+                  AppSpacing.screenH,
+                  16,
+                ),
                 child: AppButton(
                   label: '삭제',
                   style: AppButtonStyle.danger,

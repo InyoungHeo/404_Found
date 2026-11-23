@@ -45,7 +45,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
-  void _moveMonth(int delta) => setState(() => _month = DateTime(_month.year, _month.month + delta));
+  void _moveMonth(int delta) =>
+      setState(() => _month = DateTime(_month.year, _month.month + delta));
 
   @override
   Widget build(BuildContext context) {
@@ -57,17 +58,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
         final dayEvents = eventsOn(events, _selected);
         final teamEvents = dayEvents.where((e) => e.isTeamEvent).toList();
         final personal = dayEvents.where((e) => !e.isTeamEvent).toList();
-        // 고른 날 팀 일정과 겹치는 팀원 (나 빼고)
+        // 고른 날 팀 일정과 겹치는 사람 (나 포함, 나는 "나") — 08 홈과 같은 규칙
         final overlapNames = {
-          for (final t in teamEvents)
-            for (final uid in overlappingOwners(t, events))
-              if (uid != TeamStore.myUid) TeamStore.memberName(uid),
+          for (final t in teamEvents) ...TeamStore.overlapNames(t),
         }.toList();
 
         return Scaffold(
           body: SafeArea(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 8, AppSpacing.screenH, 24),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenH,
+                8,
+                AppSpacing.screenH,
+                24,
+              ),
               children: [
                 // 헤더: < 10월 > / + 일정
                 Row(
@@ -89,7 +93,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       icon: Icons.add_rounded,
                       style: AppButtonStyle.outline,
                       size: AppButtonSize.small,
-                      onPressed: () => context.push(Routes.eventNewOn(_selected)),
+                      onPressed: () =>
+                          context.push(Routes.eventNewOn(_selected)),
                     ),
                   ],
                 ),
@@ -109,8 +114,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 if (dayEvents.isEmpty)
                   AppCard(
                     shadow: false,
-                    child: Text('이날은 일정이 없어요',
-                        style: AppTextStyles.body14.copyWith(color: AppColors.textTertiary)),
+                    child: Text(
+                      '이날은 일정이 없어요',
+                      style: AppTextStyles.body14.copyWith(
+                        color: AppColors.textTertiary,
+                      ),
+                    ),
                   ),
                 for (final e in teamEvents) ...[
                   _TeamEventCard(event: e),
@@ -121,7 +130,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   const SizedBox(height: 10),
                 ],
                 if (overlapNames.isNotEmpty) ...[
-                  AppNotice('팀 일정이 ${overlapNames.join(', ')} 일정과 겹쳐요', tone: AppNoticeTone.alert),
+                  AppNotice(
+                    '팀 일정이 ${overlapNames.join(', ')} 일정과 겹쳐요',
+                    tone: AppNoticeTone.alert,
+                  ),
                   const SizedBox(height: 12),
                 ],
                 AppButton(
@@ -148,7 +160,9 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = AppTextStyles.micro11.copyWith(color: AppColors.textSecondary);
+    final style = AppTextStyles.micro11.copyWith(
+      color: AppColors.textSecondary,
+    );
     return Wrap(
       spacing: 12,
       runSpacing: 4,
@@ -184,7 +198,8 @@ class _Legend extends StatelessWidget {
 }
 
 /// 팀원 순서 번호 → 색
-Color _memberColor(int index) => AppColors.members[index % AppColors.members.length];
+Color _memberColor(int index) =>
+    AppColors.members[index % AppColors.members.length];
 
 class _Dot extends StatelessWidget {
   const _Dot({required this.color, this.size = 6});
@@ -193,8 +208,11 @@ class _Dot extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) =>
-      Container(width: size, height: size, decoration: BoxDecoration(color: color, shape: BoxShape.circle));
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
 }
 
 /// 한 달 달력 카드 (일요일부터)
@@ -227,7 +245,12 @@ class _MonthCard extends StatelessWidget {
               for (final w in weekdays)
                 Expanded(
                   child: Center(
-                    child: Text(w, style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary)),
+                    child: Text(
+                      w,
+                      style: AppTextStyles.caption12.copyWith(
+                        color: AppColors.textTertiary,
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -272,7 +295,10 @@ class _MonthCard extends StatelessWidget {
                 height: 32,
                 alignment: Alignment.center,
                 decoration: isSelected
-                    ? const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)
+                    ? const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      )
                     : null,
                 child: Text(
                   '${day.day}',
@@ -292,7 +318,10 @@ class _MonthCard extends StatelessWidget {
                     for (final uid in dots.take(3))
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 1.5),
-                        child: _Dot(color: _memberColor(memberOrder.indexOf(uid)), size: 5),
+                        child: _Dot(
+                          color: _memberColor(memberOrder.indexOf(uid)),
+                          size: 5,
+                        ),
                       ),
                   ],
                 ),
@@ -322,7 +351,10 @@ class _TeamEventCard extends StatelessWidget {
           Container(
             width: 3,
             height: 40,
-            decoration: BoxDecoration(color: AppColors.alert, borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(
+              color: AppColors.alert,
+              borderRadius: BorderRadius.circular(2),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -330,13 +362,20 @@ class _TeamEventCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(event.title, style: AppTextStyles.body14Medium),
-                Text('${formatEventTime(event)} · 팀 일정',
-                    style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary)),
+                Text(
+                  '${formatEventTime(event)} · 팀 일정',
+                  style: AppTextStyles.caption12.copyWith(
+                    color: AppColors.textTertiary,
+                  ),
+                ),
               ],
             ),
           ),
           const AppBadge('팀', tone: AppBadgeTone.alert),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+          const Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.textTertiary,
+          ),
         ],
       ),
     );
@@ -360,21 +399,33 @@ class _PersonalEventCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
       child: Row(
         children: [
-          _Dot(color: _memberColor(TeamStore.memberIndex(event.ownerId)), size: 8),
+          _Dot(
+            color: _memberColor(TeamStore.memberIndex(event.ownerId)),
+            size: 8,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(TeamStore.memberName(event.ownerId), style: AppTextStyles.body14Medium),
+                Text(
+                  TeamStore.memberName(event.ownerId),
+                  style: AppTextStyles.body14Medium,
+                ),
                 Text(
                   '${formatEventTime(event)} · ${event.titleFor(TeamStore.myUid)}',
-                  style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+                  style: AppTextStyles.caption12.copyWith(
+                    color: AppColors.textTertiary,
+                  ),
                 ),
               ],
             ),
           ),
-          if (canOpen) const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+          if (canOpen)
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.textTertiary,
+            ),
         ],
       ),
     );

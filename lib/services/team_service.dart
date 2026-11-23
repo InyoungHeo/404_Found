@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../data/temp_store.dart';
 import '../models/models.dart';
+import 'schedule_service.dart';
 
 /// 팀 데이터 Firestore 연결 (03 팀 목록, 04 팀 만들기, 05 초대 코드 참여, 06·06-1 역할).
 ///
@@ -26,7 +27,8 @@ class TeamService {
   static final FirebaseFirestore _db = FirebaseFirestore.instance;
   static final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  static CollectionReference<Map<String, dynamic>> get _teams => _db.collection('teams');
+  static CollectionReference<Map<String, dynamic>> get _teams =>
+      _db.collection('teams');
 
   /// 로그인한 내 uid (로그인 안 했으면 null)
   static String? get myUid => _auth.currentUser?.uid;
@@ -48,11 +50,16 @@ class TeamService {
           .where('memberIds', arrayContains: user.uid)
           .snapshots()
           .listen((snap) {
-        final teams = snap.docs.map((d) => Team.fromMap(d.id, d.data())).toList()
-          // 최근에 만든 팀이 위로 (createdAt이 아직 없으면 맨 위)
-          ..sort((a, b) => (b.createdAt ?? DateTime(9999)).compareTo(a.createdAt ?? DateTime(9999)));
-        TempStore.myTeams.value = teams;
-      });
+            final teams =
+                snap.docs.map((d) => Team.fromMap(d.id, d.data())).toList()
+                  // 최근에 만든 팀이 위로 (createdAt이 아직 없으면 맨 위)
+                  ..sort(
+                    (a, b) => (b.createdAt ?? DateTime(9999)).compareTo(
+                      a.createdAt ?? DateTime(9999),
+                    ),
+                  );
+            TempStore.myTeams.value = teams;
+          });
     });
   }
 
@@ -116,7 +123,10 @@ class TeamService {
     final random = Random();
     for (var i = 0; i < 5; i++) {
       final code = TempStore.generateInviteCode(random);
-      final same = await _teams.where('inviteCode', isEqualTo: code).limit(1).get();
+      final same = await _teams
+          .where('inviteCode', isEqualTo: code)
+          .limit(1)
+          .get();
       if (same.docs.isEmpty) return code;
     }
     throw StateError('초대 코드를 만들지 못했어요. 다시 시도해 주세요.');
@@ -126,7 +136,10 @@ class TeamService {
 
   /// 초대 코드로 팀 찾기. 없으면 null.
   static Future<Team?> findTeamByCode(String code) async {
-    final snap = await _teams.where('inviteCode', isEqualTo: code.trim().toUpperCase()).limit(1).get();
+    final snap = await _teams
+        .where('inviteCode', isEqualTo: code.trim().toUpperCase())
+        .limit(1)
+        .get();
     if (snap.docs.isEmpty) return null;
     final d = snap.docs.first;
     return Team.fromMap(d.id, d.data());
@@ -135,7 +148,20 @@ class TeamService {
   /// 팀원 이름 목록 {uid: 이름} — 05 팀 정보 카드에 팀장·팀원 이름을 보여 줄 때
   static Future<Map<String, String>> memberNames(String teamId) async {
     final snap = await _teams.doc(teamId).collection('members').get();
-    return {for (final d in snap.docs) d.id: (d.data()['name'] as String?) ?? '팀원'};
+    return {
+      for (final d in snap.docs) d.id: (d.data()['name'] as String?) ?? '팀원',
+    };
+  }
+
+  static Stream<List<TeamMember>> watchMembers(String teamId) {
+    return _teams
+        .doc(teamId)
+        .collection('members')
+        .snapshots()
+        .map(
+          (snap) =>
+              snap.docs.map((d) => TeamMember.fromMap(d.id, d.data())).toList(),
+        );
   }
 
   /// 팀에 참여한다: memberIds에 나를 넣고, members에 내 정보를 만든다.
@@ -143,8 +169,14 @@ class TeamService {
     final user = _requireUser();
     final ref = _teams.doc(team.id);
     final batch = _db.batch();
-    batch.update(ref, {'memberIds': FieldValue.arrayUnion([user.uid])});
-    batch.set(ref.collection('members').doc(user.uid), _memberData(user), SetOptions(merge: true));
+    batch.update(ref, {
+      'memberIds': FieldValue.arrayUnion([user.uid]),
+    });
+    batch.set(
+      ref.collection('members').doc(user.uid),
+      _memberData(user),
+      SetOptions(merge: true),
+    );
     await batch.commit();
 
     final joined = Team(
@@ -166,27 +198,31 @@ class TeamService {
   /// 06-1: 이 팀에서 맡을 역할 저장 (teams/{teamId}/members/{uid}.preferredRoles)
   static Future<void> saveTeamRoles(String teamId, List<String> roles) async {
     final user = _requireUser();
-    await _teams.doc(teamId).collection('members').doc(user.uid).set(
-      {'preferredRoles': roles, 'name': _myDisplayName(user)},
-      SetOptions(merge: true),
-    );
+    await _teams.doc(teamId).collection('members').doc(user.uid).set({
+      'preferredRoles': roles,
+      'name': _myDisplayName(user),
+    }, SetOptions(merge: true));
   }
 
   /// 06 · 25: 내 기본 선호 역할 저장 (users/{uid}.preferredRoles)
   static Future<void> saveMyDefaultRoles(List<String> roles) async {
     final user = _requireUser();
-    await _db.collection('users').doc(user.uid).set({'preferredRoles': roles}, SetOptions(merge: true));
+    await _db.collection('users').doc(user.uid).set({
+      'preferredRoles': roles,
+    }, SetOptions(merge: true));
   }
 
   // ───────────── 도우미 ─────────────
 
   /// 팀원 문서 내용 (처음 만들 때)
   static Map<String, dynamic> _memberData(User user) => {
-        'name': _myDisplayName(user),
-        'preferredRoles': TempStore.myRoles.value,
-        'tools': const <String>[],
-        'joinedAt': FieldValue.serverTimestamp(),
-      };
+    'name': _myDisplayName(user),
+    'preferredRoles': TempStore.myRoles.value,
+    'tools': const <String>[],
+    // 내 시간표·시험기간도 같이 넣어서, 팀원 달력에 바로 보이게
+    ...ScheduleService.myScheduleData(),
+    'joinedAt': FieldValue.serverTimestamp(),
+  };
 
   /// 실시간 목록이 도착하기 전에도 바로 보이게 내 팀 목록에 먼저 넣어 둔다.
   static void _putInMyTeams(Team team) {
