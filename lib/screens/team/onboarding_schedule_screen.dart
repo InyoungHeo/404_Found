@@ -169,8 +169,8 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
               children: [
-                const OnboardingTitle(
-                  stepLabel: '2 / 2 · 선택',
+                OnboardingTitle(
+                  stepLabel: widget.editMode ? null : '2 / 2 · 선택', // 25에서 수정할 때는 숨김
                   title: '내 일정을 알려주세요',
                   subtitle: '팀 일정을 잡을 때 이 시간은 피해서 잡아요',
                 ),

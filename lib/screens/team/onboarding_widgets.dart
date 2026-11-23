@@ -37,15 +37,16 @@ class OnboardingProgress extends StatelessWidget {
 }
 
 /// "1 / 2 · 선택" + 큰 제목 + 설명
+/// stepLabel이 null이면 단계 글자를 숨긴다 (25 마이페이지에서 수정 모드로 들어온 경우)
 class OnboardingTitle extends StatelessWidget {
   const OnboardingTitle({
     super.key,
-    required this.stepLabel,
+    this.stepLabel,
     required this.title,
     required this.subtitle,
   });
 
-  final String stepLabel;
+  final String? stepLabel;
   final String title;
   final String subtitle;
 
@@ -54,11 +55,13 @@ class OnboardingTitle extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          stepLabel,
-          style: AppTextStyles.caption12Strong.copyWith(color: AppColors.textSecondary),
-        ),
-        const SizedBox(height: 6),
+        if (stepLabel != null) ...[
+          Text(
+            stepLabel!,
+            style: AppTextStyles.caption12Strong.copyWith(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 6),
+        ],
         Text(title, style: AppTextStyles.title22),
         const SizedBox(height: 6),
         Text(subtitle, style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary)),
