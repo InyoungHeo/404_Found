@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "798901745079-i15f887bld4jnieq294tivgncpf3t320.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.team404found.teamaplus",
+            "certificate_hash": "5de23b11dceb7e13cf5674cee2028341ac162bf5"
+          }
+        },
+        {
           "client_id": "798901745079-l1sap7pl5gd4gvou8sm56mge5uhor5tn.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
