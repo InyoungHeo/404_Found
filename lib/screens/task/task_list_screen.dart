@@ -14,7 +14,7 @@ import '../../widgets/widgets.dart';
 ///
 /// - 위쪽 "할 일 N / 완료 N" 막대로 목록을 바꾼다.
 /// - "내 업무만"을 켜면 내가 담당한 업무만 보인다.
-/// - 왼쪽 동그라미를 누르면 바로 완료 처리된다.
+/// - 왼쪽 동그라미를 누르면 바로 완료 처리된다 (Firestore에 저장되어 팀원에게 실시간 반영).
 /// - 방금 완료한 업무는 할 일 목록에 잠깐 남아서 "되돌리기"를 할 수 있다.
 /// - 오른쪽 아래 + 버튼 → 10 새 업무
 class TaskListScreen extends StatefulWidget {
@@ -31,7 +31,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
   /// 내 업무만 보기
   bool _onlyMine = false;
 
-  /// 이 화면에서 방금 완료한 업무 id
+  /// 이 화면에서 방금 완료한 업무 id (할 일 목록에 "되돌리기"로 남겨 둔다)
   final Set<String> _justDone = {};
 
   /// 완료 처리 중인 업무 id (중복 클릭 방지)
@@ -47,7 +47,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
     setState(() {
       _processing.add(task.id);
 
-      // 할 일 탭에서 완료하면 "방금 완료"로 기억한다.
+      // 할 일 탭에서 완료하면 "방금 완료"로 기억하고, 되돌리면 지운다.
       if (!task.isDone && _tab == 0) {
         _justDone.add(task.id);
       } else {
@@ -58,6 +58,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
     try {
       await TeamStore.toggleDone(task.id);
     } catch (e) {
+      debugPrint('업무 완료 처리 오류: $e');
       // Firestore 저장 실패 시 화면 상태 복구
       if (!mounted) return;
 
@@ -86,7 +87,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
   void _changeTab(int index) {
     setState(() {
       _tab = index;
-      _justDone.clear();
+      _justDone.clear(); // 탭을 바꾸면 "방금 완료" 줄은 완료 탭으로 옮겨진다.
     });
   }
 
@@ -108,7 +109,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
         final todo = all.where((t) => !t.isDone).toList();
         final done = all.where((t) => t.isDone).toList();
 
-        // 할 일 탭: 할 일 + 방금 완료한 것
+        // 할 일 탭: 할 일 + 방금 완료한 것 (마감 순)
         // 완료 탭: 최근에 완료한 것부터
         final shown = _tab == 0
             ? sortByDue([
