@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../logic/schedule_logic.dart';
 import '../logic/task_logic.dart';
 import '../models/models.dart';
+import '../services/event_service.dart';
 import '../services/task_services.dart';
 import '../services/team_service.dart';
 import 'sample_team_data.dart';
@@ -19,6 +20,9 @@ class TeamStore {
 
   /// 현재 선택한 팀의 업무 실시간 구독
   static StreamSubscription<List<Task>>? _tasksSub;
+
+  /// 현재 선택한 팀의 일정 실시간 구독 (teams/{teamId}/events)
+  static StreamSubscription<List<Event>>? _eventsSub;
 
   /// 로그인한 내 Firebase UID
   static String get myUid => TeamService.myUid ?? '';
@@ -109,6 +113,9 @@ class TeamStore {
     _tasksSub?.cancel();
     _tasksSub = null;
 
+    _eventsSub?.cancel();
+    _eventsSub = null;
+
     members.value = <TeamMember>[];
     tasks.value = <Task>[];
 
@@ -171,7 +178,28 @@ class TeamStore {
       },
     );
 
-    // 기존 일정 동기화
+    // 이전 팀 일정 구독 종료
+    _eventsSub?.cancel();
+    events.value = <Event>[];
+
+    // 새 팀 일정 목록 실시간 조회 (teams/{teamId}/events)
+    _eventsSub = EventService.watchEvents(selected.id).listen(
+      (teamEvents) {
+        if (team.value.id != selected.id) {
+          return;
+        }
+
+        // Firestore에서 받은 팀 일정으로 바꾸고,
+        // 07에서 입력한 내 시간표·시험기간을 다시 합친다.
+        events.value = teamEvents;
+        syncMySchedule();
+      },
+      onError: (error) {
+        debugPrint('일정 불러오기 오류: $error');
+      },
+    );
+
+    // 팀 일정이 도착하기 전에도 내 시간표는 먼저 보이게
     syncMySchedule();
   }
 
@@ -439,16 +467,16 @@ class TeamStore {
     return null;
   }
 
-  static void addEvent(Event event) {
-    events.value = [...events.value, event];
+  static Future<void> addEvent(Event event) async {
+    await EventService.createEvent(teamId: team.value.id, event: event);
   }
 
-  static void updateEvent(Event event) {
-    events.value = [for (final e in events.value) e.id == event.id ? event : e];
+  static Future<void> updateEvent(Event event) async {
+    await EventService.updateEvent(teamId: team.value.id, event: event);
   }
 
-  static void deleteEvent(String eventId) {
-    events.value = events.value.where((e) => e.id != eventId).toList();
+  static Future<void> deleteEvent(String eventId) async {
+    await EventService.deleteEvent(teamId: team.value.id, eventId: eventId);
   }
 
   static Future<void> approveSuggestion(String suggestionId) async {
