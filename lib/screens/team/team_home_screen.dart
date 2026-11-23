@@ -40,11 +40,22 @@ class TeamHomeScreen extends StatelessWidget {
           body: SafeArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.screenH, 0, AppSpacing.screenH, AppSpacing.section),
+                AppSpacing.screenH,
+                0,
+                AppSpacing.screenH,
+                AppSpacing.section,
+              ),
               children: [
-                _Header(team: team, memberCount: TeamStore.members.value.length),
+                _Header(
+                  team: team,
+                  memberCount: TeamStore.members.value.length,
+                ),
                 const SizedBox(height: 12),
-                _ProgressCard(progress: teamProgress(tasks), team: team, today: today),
+                _ProgressCard(
+                  progress: teamProgress(tasks),
+                  team: team,
+                  today: today,
+                ),
                 const SizedBox(height: 16),
                 _WeekCard(today: today),
                 const SizedBox(height: AppSpacing.section),
@@ -91,7 +102,11 @@ class _Header extends StatelessWidget {
             tooltip: '팀 목록',
             padding: EdgeInsets.zero,
             visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.chevron_left_rounded, size: 28, color: AppColors.textPrimary),
+            icon: const Icon(
+              Icons.chevron_left_rounded,
+              size: 28,
+              color: AppColors.textPrimary,
+            ),
           ),
           const SizedBox(width: 4),
           Expanded(
@@ -99,10 +114,16 @@ class _Header extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(team.name, style: AppTextStyles.title18, overflow: TextOverflow.ellipsis),
+                Text(
+                  team.name,
+                  style: AppTextStyles.title18,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 Text(
                   subtitle,
-                  style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
+                  style: AppTextStyles.caption12.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
@@ -115,7 +136,11 @@ class _Header extends StatelessWidget {
             icon: Stack(
               clipBehavior: Clip.none,
               children: [
-                const Icon(Icons.notifications_none_rounded, size: 26, color: AppColors.textPrimary),
+                const Icon(
+                  Icons.notifications_none_rounded,
+                  size: 26,
+                  color: AppColors.textPrimary,
+                ),
                 if (unread > 0)
                   Positioned(
                     right: -4,
@@ -124,10 +149,16 @@ class _Header extends StatelessWidget {
                       width: 16,
                       height: 16,
                       alignment: Alignment.center,
-                      decoration: const BoxDecoration(color: AppColors.alert, shape: BoxShape.circle),
+                      decoration: const BoxDecoration(
+                        color: AppColors.alert,
+                        shape: BoxShape.circle,
+                      ),
                       child: Text(
                         unread > 9 ? '9+' : '$unread',
-                        style: AppTextStyles.micro11.copyWith(color: AppColors.textOnPrimary, height: 1),
+                        style: AppTextStyles.micro11.copyWith(
+                          color: AppColors.textOnPrimary,
+                          height: 1,
+                        ),
                       ),
                     ),
                   ),
@@ -151,7 +182,11 @@ class _Header extends StatelessWidget {
 
 /// 남색 진행률 카드: 전체 진행률 44% / 막대 / 업무 16개 중 7개 완료 / 최종 마감 D-51
 class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({required this.progress, required this.team, required this.today});
+  const _ProgressCard({
+    required this.progress,
+    required this.team,
+    required this.today,
+  });
 
   final Progress progress;
   final Team team;
@@ -159,7 +194,9 @@ class _ProgressCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sub = AppTextStyles.caption12.copyWith(color: AppColors.textOnPrimarySub);
+    final sub = AppTextStyles.caption12.copyWith(
+      color: AppColors.textOnPrimarySub,
+    );
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       decoration: BoxDecoration(
@@ -175,12 +212,20 @@ class _ProgressCard extends StatelessWidget {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text('전체 진행률',
-                      style: AppTextStyles.body14Medium.copyWith(color: AppColors.textOnPrimary)),
+                  child: Text(
+                    '전체 진행률',
+                    style: AppTextStyles.body14Medium.copyWith(
+                      color: AppColors.textOnPrimary,
+                    ),
+                  ),
                 ),
               ),
-              Text('${progress.percent}%',
-                  style: AppTextStyles.display28.copyWith(color: AppColors.textOnPrimary)),
+              Text(
+                '${progress.percent}%',
+                style: AppTextStyles.display28.copyWith(
+                  color: AppColors.textOnPrimary,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -197,11 +242,18 @@ class _ProgressCard extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: Text('업무 ${progress.total}개 중 ${progress.done}개 완료', style: sub)),
+              Expanded(
+                child: Text(
+                  '업무 ${progress.total}개 중 ${progress.done}개 완료',
+                  style: sub,
+                ),
+              ),
               if (team.finalDueAt != null)
                 Text(
                   '최종 마감 ${dDayLabel(team.finalDueAt!, today: today)}',
-                  style: AppTextStyles.caption12Strong.copyWith(color: AppColors.textOnPrimary),
+                  style: AppTextStyles.caption12Strong.copyWith(
+                    color: AppColors.textOnPrimary,
+                  ),
                 ),
             ],
           ),
@@ -225,13 +277,16 @@ class _WeekCard extends StatelessWidget {
     final days = weekOf(today);
 
     // 이번 주 팀 일정 (오늘 이후 것만, 시간 순)
-    final teamEvents = events
-        .where((e) =>
-            e.isTeamEvent &&
-            !e.startAt.isBefore(dateOnly(today)) &&
-            e.startAt.isBefore(days.last.add(const Duration(days: 1))))
-        .toList()
-      ..sort((a, b) => a.startAt.compareTo(b.startAt));
+    final teamEvents =
+        events
+            .where(
+              (e) =>
+                  e.isTeamEvent &&
+                  !e.startAt.isBefore(dateOnly(today)) &&
+                  e.startAt.isBefore(days.last.add(const Duration(days: 1))),
+            )
+            .toList()
+          ..sort((a, b) => a.startAt.compareTo(b.startAt));
 
     return Container(
       decoration: BoxDecoration(
@@ -251,12 +306,18 @@ class _WeekCard extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text('이번 주',
-                      style: AppTextStyles.body14Medium.copyWith(color: AppColors.textOnPrimary)),
+                  child: Text(
+                    '이번 주',
+                    style: AppTextStyles.body14Medium.copyWith(
+                      color: AppColors.textOnPrimary,
+                    ),
+                  ),
                 ),
                 Text(
                   formatRange(days.first, days.last),
-                  style: AppTextStyles.caption12.copyWith(color: AppColors.textOnPrimarySub),
+                  style: AppTextStyles.caption12.copyWith(
+                    color: AppColors.textOnPrimarySub,
+                  ),
                 ),
               ],
             ),
@@ -276,7 +337,11 @@ class _WeekCard extends StatelessWidget {
                           isToday: isSameDay(day, today),
                           hasTeamEvent: hasTeamEventOn(events, day),
                           dotColors: [
-                            for (final uid in memberDotsOn(events, day, memberOrder))
+                            for (final uid in memberDotsOn(
+                              events,
+                              day,
+                              memberOrder,
+                            ))
                               _memberColor(TeamStore.memberIndex(uid)),
                           ],
                         ),
@@ -302,7 +367,8 @@ class _WeekCard extends StatelessWidget {
                     padding: EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                     child: Divider(height: 1, color: AppColors.border),
                   ),
-                  for (final e in teamEvents) _TeamEventRow(event: e, today: today),
+                  for (final e in teamEvents)
+                    _TeamEventRow(event: e, today: today),
                 ],
               ],
             ),
@@ -314,7 +380,8 @@ class _WeekCard extends StatelessWidget {
 }
 
 /// 팀원 순서 번호 → 색 (나 남색, 팀원 B 진청, 팀원 C 연파랑, 그 뒤는 반복)
-Color _memberColor(int index) => AppColors.members[index % AppColors.members.length];
+Color _memberColor(int index) =>
+    AppColors.members[index % AppColors.members.length];
 
 /// 이번 주 하루 칸: 요일 / 날짜 숫자 / 점
 class _DayCell extends StatelessWidget {
@@ -361,9 +428,15 @@ class _DayCell extends StatelessWidget {
             height: 34,
             alignment: Alignment.center,
             decoration: isToday
-                ? const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)
+                ? const BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                  )
                 : null,
-            child: Text('${day.day}', style: AppTextStyles.heading16.copyWith(color: dayColor)),
+            child: Text(
+              '${day.day}',
+              style: AppTextStyles.heading16.copyWith(color: dayColor),
+            ),
           ),
           const SizedBox(height: 4),
           SizedBox(
@@ -389,9 +462,7 @@ class _DayCell extends StatelessWidget {
 
 /// 범례 한 칸 (빨간 테두리 네모 = 팀 일정, 색 점 = 팀원)
 class _Legend extends StatelessWidget {
-  const _Legend.teamEvent()
-      : label = '팀 일정',
-        color = null;
+  const _Legend.teamEvent() : label = '팀 일정', color = null;
   const _Legend.dot(this.label, Color this.color);
 
   final String label;
@@ -421,7 +492,10 @@ class _Legend extends StatelessWidget {
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
         const SizedBox(width: 5),
-        Text(label, style: AppTextStyles.micro11.copyWith(color: AppColors.textSecondary)),
+        Text(
+          label,
+          style: AppTextStyles.micro11.copyWith(color: AppColors.textSecondary),
+        ),
       ],
     );
   }
@@ -439,8 +513,12 @@ class _TeamEventRow extends StatelessWidget {
     final when = isSameDay(event.startAt, today)
         ? '오늘'
         : formatMonthDayWeekday(event.startAt);
-    // 이 팀 일정과 시간이 겹치는 팀원 (예: 팀원 B 시험기간)
-    final overlaps = overlappingOwners(event, TeamStore.events.value);
+    // 이 팀 일정과 시간이 겹치는 사람 (나 포함, 나는 "나")
+    final overlaps = TeamStore.overlapNames(event);
+    // 배지는 좁아서 2명까지 이름, 그 이상은 "나 외 2명"
+    final overlapLabel = overlaps.length <= 2
+        ? overlaps.join('·')
+        : '${overlaps.first} 외 ${overlaps.length - 1}명';
 
     return InkWell(
       onTap: () => context.push(Routes.eventDetail(event.id)),
@@ -462,29 +540,26 @@ class _TeamEventRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(event.title, style: AppTextStyles.body14Medium, overflow: TextOverflow.ellipsis),
+                  Text(
+                    event.title,
+                    style: AppTextStyles.body14Medium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   Text(
                     '$when ${formatTime(event.startAt)} · 팀 일정',
-                    style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+                    style: AppTextStyles.caption12.copyWith(
+                      color: AppColors.textTertiary,
+                    ),
                   ),
                 ],
               ),
             ),
             if (overlaps.isNotEmpty)
-              AppBadge(
-                '${_shortName(overlaps.first)} 일정과 겹침',
-                tone: AppBadgeTone.alert,
-              ),
+              AppBadge('$overlapLabel 일정과 겹침', tone: AppBadgeTone.alert),
           ],
         ),
       ),
     );
-  }
-
-  /// '팀원 B' → 'B', '나' → '나'
-  String _shortName(String uid) {
-    final name = TeamStore.memberName(uid);
-    return name.startsWith('팀원 ') ? name.substring(3) : name;
   }
 }
 
@@ -510,8 +585,12 @@ class _MyTasksSection extends StatelessWidget {
             TextButton(
               // 하단 탭의 "업무" 탭으로 옮긴다.
               onPressed: () => context.go(Routes.tasks),
-              child: Text('전체 보기',
-                  style: AppTextStyles.caption13Medium.copyWith(color: AppColors.secondary)),
+              child: Text(
+                '전체 보기',
+                style: AppTextStyles.caption13Medium.copyWith(
+                  color: AppColors.secondary,
+                ),
+              ),
             ),
           ],
         ),

@@ -58,11 +58,13 @@ List<String> conflictOwners(
     endAt: end,
   );
   return occurrencesBetween(events, start, end)
-      .where((e) =>
-          !e.isTeamEvent &&
-          e.id != exceptEventId &&
-          e.ownerId != exceptOwner &&
-          e.overlaps(probe))
+      .where(
+        (e) =>
+            !e.isTeamEvent &&
+            e.id != exceptEventId &&
+            e.ownerId != exceptOwner &&
+            e.overlaps(probe),
+      )
       .map((e) => e.ownerId)
       .toSet()
       .toList();
@@ -70,7 +72,14 @@ List<String> conflictOwners(
 
 /// 그 시간에 아무 일정(팀 일정 + 팀원 개인 일정)도 없는지
 bool isEveryoneFree(DateTime start, DateTime end, List<Event> events) {
-  final probe = Event(id: '_probe', title: '', type: EventType.team, ownerId: '', startAt: start, endAt: end);
+  final probe = Event(
+    id: '_probe',
+    title: '',
+    type: EventType.team,
+    ownerId: '',
+    startAt: start,
+    endAt: end,
+  );
   return !occurrencesBetween(events, start, end).any((e) => e.overlaps(probe));
 }
 
@@ -78,28 +87,51 @@ bool isEveryoneFree(DateTime start, DateTime end, List<Event> events) {
 ///
 /// ⚠️ 지금은 간단한 규칙이다. TODO(Firebase 연결 후): Gemini가 요청 글을 읽고 찾게 바꿀 수 있다.
 ///
-/// 규칙: 오늘이 있는 주의 "다음 주" 월~일에서
-/// - 평일 저녁 19:00 중 모두 비어 있는 첫 날 1개
-/// - 주말 오후 14:00 중 모두 비어 있는 첫 날 1개
-/// 를 찾는다. (회의 길이 1시간)
-List<DateTime> findMeetingSlots(List<Event> events, DateTime today, {Duration length = const Duration(hours: 1)}) {
-  final thisMonday = dateOnly(today).subtract(Duration(days: today.weekday - 1));
+/// 규칙: 오늘이 있는 주의 "다음 주" 월~일에서, 하루에 하나씩
+/// - 평일: 저녁 19시 → 18시 → 20시 순서로, 모두 비어 있는 첫 시간
+/// - 주말: 오후 14시 → 오전 11시 → 오후 16시 순서로, 모두 비어 있는 첫 시간
+/// 을 찾고, 평일 앞에서부터 2개 + 주말 1개 (주말이 없으면 평일로 채워) 최대 3개를 날짜 순서로 돌려준다.
+/// (회의 길이 1시간)
+List<DateTime> findMeetingSlots(
+  List<Event> events,
+  DateTime today, {
+  Duration length = const Duration(hours: 1),
+  int maxCount = 3,
+}) {
+  final thisMonday = dateOnly(today)
+      .subtract(Duration(days: today.weekday - 1));
   final nextWeek = [
-    for (var i = 7; i < 14; i++) DateTime(thisMonday.year, thisMonday.month, thisMonday.day + i),
+    for (var i = 7; i < 14; i++)
+      DateTime(thisMonday.year, thisMonday.month, thisMonday.day + i),
   ];
 
-  DateTime? firstFree(Iterable<DateTime> days, int hour) {
-    for (final day in days) {
+  const weekdayHours = [19, 18, 20]; // 평일: 수업 끝난 저녁
+  const weekendHours = [14, 11, 16]; // 주말: 오후 → 오전 → 늦은 오후
+
+  // 그날 모두 비어 있는 첫 시간 (없으면 null)
+  DateTime? freeSlotOn(DateTime day) {
+    final hours = day.weekday <= 5 ? weekdayHours : weekendHours;
+    for (final hour in hours) {
       final start = DateTime(day.year, day.month, day.day, hour);
       if (isEveryoneFree(start, start.add(length), events)) return start;
     }
     return null;
   }
 
-  final weekday = firstFree(nextWeek.where((d) => d.weekday <= 5), 19);
-  final weekend = firstFree(nextWeek.where((d) => d.weekday >= 6), 14);
-  // ?weekday: 값이 있으면 넣고, null이면 빼라는 뜻
-  return [?weekday, ?weekend];
+  final weekdays = [
+    for (final d in nextWeek.where((d) => d.weekday <= 5)) ?freeSlotOn(d),
+  ];
+  final weekends = [
+    for (final d in nextWeek.where((d) => d.weekday >= 6)) ?freeSlotOn(d),
+  ];
+
+  // 평일 2개 + 주말 1개를 먼저 고르고, 모자라면 남은 평일로 채운다.
+  final picked = [...weekdays.take(maxCount - 1), ...weekends.take(1)];
+  for (final slot in weekdays.skip(maxCount - 1)) {
+    if (picked.length >= maxCount) break;
+    picked.add(slot);
+  }
+  return picked..sort();
 }
 
 /// 온보딩(07) 시간표에서 칠한 칸을 "매주 반복" 개인 일정으로 바꾼다.
@@ -120,17 +152,23 @@ List<Event> weeklyCellsToEvents(
     for (var hour = 0; hour <= 24; hour++) {
       final current = hour < 24 ? cells[day * 24 + hour] : null;
       if (from != null && current != label) {
-        final date = DateTime(anchorMonday.year, anchorMonday.month, anchorMonday.day + day);
-        result.add(Event(
-          id: 'my-weekly-$day-$from',
-          title: label!,
-          type: EventType.personal,
-          ownerId: ownerId,
-          startAt: DateTime(date.year, date.month, date.day, from),
-          endAt: DateTime(date.year, date.month, date.day, hour),
-          repeat: EventRepeat.weekly,
-          isPublic: isPublic,
-        ));
+        final date = DateTime(
+          anchorMonday.year,
+          anchorMonday.month,
+          anchorMonday.day + day,
+        );
+        result.add(
+          Event(
+            id: 'my-weekly-$day-$from',
+            title: label!,
+            type: EventType.personal,
+            ownerId: ownerId,
+            startAt: DateTime(date.year, date.month, date.day, from),
+            endAt: DateTime(date.year, date.month, date.day, hour),
+            repeat: EventRepeat.weekly,
+            isPublic: isPublic,
+          ),
+        );
         from = null;
         label = null;
       }
