@@ -15,6 +15,8 @@ import '../../widgets/widgets.dart';
 /// - taskId가 없으면 "새 업무", 있으면 그 업무를 불러와 "업무 수정"
 /// - 담당자 카드 3장 (팀원별 남은 업무 수 표시)
 /// - "AI 추천 받기": 선호 역할 · 남은 업무 수 · 마감날 일정을 보고 담당자를 추천
+///   (지금은 규칙 계산 logic/task_logic.dart recommendAssignee, Gemini로 바꿀 수 있음)
+/// - 저장하면 Firestore teams/{teamId}/tasks에 저장되고 팀원 화면에 실시간 반영
 /// - 마감일, 리마인드 (D-3 · D-1 · 당일 · 지연 — 완료 전까지만)
 class TaskFormScreen extends StatefulWidget {
   const TaskFormScreen({super.key, this.taskId});
@@ -30,10 +32,10 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   final _title = TextEditingController();
   final _description = TextEditingController();
 
-  /// 마감일 입력칸에 보여 줄 글자
+  /// 마감일 입력칸에 보여 줄 글자 (예: 2026-10-26)
   final _dueText = TextEditingController();
 
-  /// 수정 중인 원래 업무
+  /// 수정 중인 원래 업무 (새 업무면 null)
   Task? _original;
 
   String? _assigneeId;
@@ -45,7 +47,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     ReminderTiming.dDay,
   };
 
-  /// AI 추천 결과
+  /// AI 추천 결과 (버튼을 누르기 전에는 null)
   AssigneeRecommendation? _recommendation;
 
   /// 업무명 입력 오류 문구
@@ -92,7 +94,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       description: _description.text,
       dueAt: _dueAt,
       members: TeamStore.members.value,
-      // 수정 중인 업무는 빼고 센다.
+      // 수정 중인 업무는 빼고 센다 (자기 자신 때문에 업무 수가 늘지 않게)
       tasks: TeamStore.tasks.value.where((t) => t.id != _original?.id).toList(),
       events: TeamStore.events.value,
     );
@@ -101,7 +103,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
 
     setState(() {
       _recommendation = result;
-      _assigneeId = result.uid;
+      _assigneeId = result.uid; // 추천한 사람을 미리 골라 둔다. 다른 사람을 눌러 바꿀 수 있다.
     });
   }
 
@@ -200,6 +202,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       _snack(original == null ? '업무를 만들었어요' : '업무를 수정했어요');
       context.pop();
     } catch (e) {
+      debugPrint('업무 저장 오류: $e');
       if (!mounted) return;
 
       _snack('저장에 실패했어요. 다시 시도해 주세요.');
@@ -461,6 +464,7 @@ class _RecommendationBox extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // 예: 팀원 B를 추천해요. 선호 역할 "데이터 시각화" · 현재 업무가 가장 적고
                 Text(
                   '$name${_objectParticle(name)} 추천해요.'
                   '${reasons.isEmpty ? '' : ' ${reasons.join(' · ')}'}',
@@ -483,11 +487,12 @@ class _RecommendationBox extends StatelessWidget {
 }
 
 /// 이름 뒤에 붙일 "을/를".
+/// 마지막 글자가 받침 있는 한글이면 '을'(예: 상재 → 상재를, 지은 → 지은을), 그 밖에는 '를'.
 String _objectParticle(String name) {
   if (name.isEmpty) return '를';
 
   final code = name.codeUnitAt(name.length - 1);
-  const first = 0xAC00;
+  const first = 0xAC00; // 한글 '가' ~ '힣'
   const last = 0xD7A3;
 
   if (code < first || code > last) return '를';

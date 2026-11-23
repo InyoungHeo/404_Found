@@ -4,10 +4,13 @@ import 'package:flutter/foundation.dart';
 
 import '../models/models.dart';
 
-/// ⚠️ 임시 저장소 (앱을 끄면 사라진다).
+/// 로그인한 "나"의 정보를 앱 메모리에 들고 있는 곳 (00~07, 25).
 ///
-/// Firebase를 연결하기 전까지 화면끼리 데이터를 주고받으려고 만든 것이다.
-/// 묶음 B에서 Firestore(실제 데이터베이스)로 바꾸면 이 파일은 지운다.
+/// 원본은 Firestore에 있고, 여기는 화면에서 빨리 쓰려고 꺼내 둔 복사본이다.
+/// - 로그인할 때 users/{uid}에서 불러온다 (AuthService.loadMyProfile)
+/// - 내 팀 목록은 TeamService.start()가 실시간으로 채운다
+/// - 로그아웃하면 clear()로 비운다 (Firestore 원본은 그대로)
+/// - 25 설정 스위치 중 "마감 리마인드"·"팀 변경 알림"은 아직 Firestore에 저장하지 않는다
 ///
 /// ValueNotifier: 값이 바뀌면 그 값을 보고 있는 화면이 자동으로 다시 그려진다.
 class TempStore {
@@ -78,72 +81,10 @@ class TempStore {
 
   /// 팀 id로 팀 이름 찾기 (없으면 '팀')
   static String teamName(String teamId) {
-    for (final team in [...myTeams.value, sampleTeam]) {
+    for (final team in myTeams.value) {
       if (team.id == teamId) return team.name;
     }
     return '팀';
-  }
-
-  /// 예시 팀원 이름 (uid → 이름)
-  static const Map<String, String> memberNames = {
-    'me': '나',
-    'b': '팀원 B',
-    'c': '팀원 C',
-  };
-
-  /// 초대 코드로 찾을 수 있는 예시 팀
-  static final Team sampleTeam = Team(
-    id: 'sample-team',
-    name: '404_FOUND',
-    course: '데이터사이언스 캡스톤',
-    ownerId: 'c',
-    memberIds: const ['c', 'b'],
-    inviteCode: 'A7K2Q9',
-    finalDueAt: DateTime(2026, 12, 11),
-  );
-
-  /// 새 팀을 만든다 (04). 만든 사람이 팀장이 된다.
-  static Team createTeam({
-    required String name,
-    String? course,
-    DateTime? finalDueAt,
-  }) {
-    final team = Team(
-      id: 'team-${DateTime.now().millisecondsSinceEpoch}',
-      name: name,
-      course: course,
-      ownerId: 'me',
-      memberIds: const ['me'],
-      inviteCode: generateInviteCode(),
-      finalDueAt: finalDueAt,
-      createdAt: DateTime.now(),
-    );
-    myTeams.value = [...myTeams.value, team];
-    return team;
-  }
-
-  /// 초대 코드로 팀을 찾는다 (05). 못 찾으면 예시 팀을 보여 준다.
-  static Team findTeamByCode(String code) {
-    for (final team in myTeams.value) {
-      if (team.inviteCode == code) return team;
-    }
-    return sampleTeam;
-  }
-
-  /// 팀에 참여한다 (05)
-  static void joinTeam(Team team) {
-    if (myTeams.value.any((t) => t.id == team.id)) return;
-    final joined = Team(
-      id: team.id,
-      name: team.name,
-      course: team.course,
-      ownerId: team.ownerId,
-      memberIds: [...team.memberIds, 'me'],
-      inviteCode: team.inviteCode,
-      finalDueAt: team.finalDueAt,
-      createdAt: team.createdAt,
-    );
-    myTeams.value = [...myTeams.value, joined];
   }
 
   /// 6자리 초대 코드를 만든다.

@@ -16,6 +16,8 @@ import '../../widgets/widgets.dart';
 /// - 시간 / 장소 / 메모 / 반복 / 만든 사람
 /// - 아래 "삭제" 버튼 하나
 /// 다른 팀원의 비공개 개인 일정은 "내용 비공개"로 보이고 수정·삭제할 수 없다.
+/// 07에서 칠한 시간표·시험기간은 Firestore 일정이 아니라서 여기서 수정·삭제하지 않고,
+/// 내 것이면 "07 내 일정 수정"으로 안내한다.
 class EventDetailScreen extends StatelessWidget {
   const EventDetailScreen({super.key, required this.eventId});
 
@@ -51,8 +53,14 @@ class _Detail extends StatelessWidget {
 
   final Event event;
 
-  /// 팀 일정이거나 내 일정이면 고칠 수 있다
-  bool get _canEdit => event.isTeamEvent || event.ownerId == TeamStore.myUid;
+  /// 07 시간표·시험기간에서 만들어진 일정인지 (id가 my-weekly-… 또는 period-…로 시작)
+  /// 이런 일정은 07 칸에서 만들어지므로, 지우려면 07에서 칸을 지워야 한다.
+  bool get _fromSchedule =>
+      event.id.startsWith('my-weekly-') || event.id.startsWith('period-');
+
+  /// 팀 일정이거나 22에서 만든 내 일정이면 고칠 수 있다 (07 시간표 일정은 제외)
+  bool get _canEdit =>
+      !_fromSchedule && (event.isTeamEvent || event.ownerId == TeamStore.myUid);
 
   String get _timeText {
     final s = event.startAt, e = event.endAt;
@@ -224,6 +232,29 @@ class _Detail extends StatelessWidget {
                 ],
               ),
             ),
+            // 내 07 시간표·시험기간: 삭제 대신 07로 안내
+            if (_fromSchedule && event.ownerId == TeamStore.myUid)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenH,
+                  8,
+                  AppSpacing.screenH,
+                  16,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const AppNotice('07 내 일정(시간표·시험기간)에서 만든 일정이에요. 바꾸거나 지우려면 내 일정에서 수정해 주세요.'),
+                    const SizedBox(height: 8),
+                    AppButton(
+                      label: '내 일정 수정하러 가기',
+                      style: AppButtonStyle.tonal,
+                      expand: true,
+                      onPressed: () => context.push(Routes.editSchedule),
+                    ),
+                  ],
+                ),
+              ),
             if (_canEdit)
               Padding(
                 padding: const EdgeInsets.fromLTRB(

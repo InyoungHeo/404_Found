@@ -13,7 +13,7 @@ import '../../widgets/widgets.dart';
 /// 11 업무 상세 (피그마 화면 11)
 ///
 /// - 위쪽 "수정" → 10 업무 수정, "···" → 업무 삭제
-/// - 담당자 "변경" → 팀원 고르기
+/// - 담당자 "변경" → 팀원 고르기 (Firestore에 저장, 팀원 화면에 실시간 반영)
 /// - 마감 (요일 · 시각 · D-day), 설명 · 요구사항
 /// - 과제물 줄 → 12 과제물
 /// 상태 선택 바는 없다 (완료는 09 업무 목록의 동그라미로).
@@ -158,7 +158,8 @@ class _Detail extends StatelessWidget {
     );
   }
 
-  /// 담당자 변경
+  /// 담당자 바꾸기: 아래에서 팀원 목록이 올라온다.
+  /// TODO(알림 연결 후): 바뀐 담당자에게 알림 보내기
   Future<void> _changeAssignee(BuildContext context) async {
     final members = TeamStore.members.value;
 
@@ -226,6 +227,7 @@ class _Detail extends StatelessWidget {
           ),
         );
     } catch (e) {
+      debugPrint('담당자 변경 오류: $e');
       if (!context.mounted) return;
 
       ScaffoldMessenger.of(context)
@@ -300,6 +302,7 @@ class _Detail extends StatelessWidget {
 
       context.pop();
     } catch (e) {
+      debugPrint('업무 삭제 오류: $e');
       if (!context.mounted) return;
 
       ScaffoldMessenger.of(context)
