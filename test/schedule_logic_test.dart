@@ -6,8 +6,8 @@ import 'package:teamaplus/models/models.dart';
 
 /// 일정 계산 규칙 테스트 (logic/schedule_logic.dart). 실행: flutter test
 void main() {
-  final events = sampleEvents();
-  final today = sampleToday; // 2026-10-21 (수)
+  final events = demoEvents();
+  final today = demoToday; // 2026-10-21 (수)
 
   test('2026년 10월 달력: 1일은 목요일 → 앞에 빈 칸 4개, 5줄', () {
     final cells = monthGrid(DateTime(2026, 10));
