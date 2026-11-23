@@ -46,3 +46,12 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# 비밀 값 (API 키·서비스 계정 키 등) — 절대 깃에 올리지 않기
+# (Firebase 설정 파일 google-services.json, firebase_options.dart는 공개용 값이라 올림)
+.env
+.env.*
+functions/.env*
+functions/.secret.local
+*-firebase-adminsdk-*.json
+service-account*.json
