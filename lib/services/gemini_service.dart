@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/evaluation.dart';
 
@@ -87,6 +88,9 @@ class GeminiService {
     _buildEvaluationModel(_fallbackModelName),
     _buildEvaluationModel(_fallbackModelName), // 예비 모델도 바쁘면 조금 기다렸다 한 번 더
   ];
+
+  /// 위 _evaluationModels와 같은 순서의 모델 이름 (터미널 기록용)
+  static const _evaluationModelNames = [_modelName, _fallbackModelName, _fallbackModelName];
 
   /// 간단한 질문 (테스트용) - 기본 모델이 바쁘면 예비 모델로
   Future<String> ask(String prompt) async {
@@ -197,11 +201,17 @@ class GeminiService {
             .generateContent([Content.multi(parts)]).timeout(_timeout);
 
         final text = response.text;
-        if (text != null && text.trim().isNotEmpty) return text;
+        if (text != null && text.trim().isNotEmpty) {
+          // 어느 모델이 평가했는지 터미널에 남긴다 (점수가 이상할 때 원인 찾기용)
+          debugPrint('AI 평가 모델: ${_evaluationModelNames[attempt - 1]} ($attempt번째 시도)');
+          return text;
+        }
 
         lastError = const _EmptyResponse();
+        debugPrint('AI 평가 빈 응답: ${_evaluationModelNames[attempt - 1]} ($attempt번째 시도)');
       } catch (e) {
         lastError = e;
+        debugPrint('AI 평가 실패: ${_evaluationModelNames[attempt - 1]} ($attempt번째 시도) - $e');
         if (!_isRetryable(e)) break; // 다시 해도 안 되는 에러는 바로 멈춤
       }
 
