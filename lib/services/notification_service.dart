@@ -1,0 +1,174 @@
+
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+
+import '../data/team_store.dart';
+import '../models/models.dart';
+
+/// 알림 연결
+/// - 휴대폰 푸시(FCM): 알림 권한을 묻고 토큰을 users/{uid}.fcmToken에 저장 → Cloud Function이 이 토큰으로 보낸다
+/// - 앱 안 알림 목록(26, 종 빨간 점): users/{uid}/notifications를 실시간으로 받아 TeamStore.notifications에 넣는다
+///   (Cloud Function이 마감 알림을 보낼 때 여기에도 저장한다. 앱이 켜져 있어도 종에 바로 보인다)
+class NotificationService {
+  NotificationService._();
+
+  static final FirebaseAuth _auth = FirebaseAuth.instance;
+  static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  static final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+
+  static StreamSubscription<User?>? _authSubscription;
+  static StreamSubscription<String>? _tokenSubscription;
+  static StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _inboxSubscription;
+
+  /// Firebase 로그인 상태를 감시하고 FCM 토큰 관리 시작
+  static Future<void> start() async {
+    if (_authSubscription != null) return;
+
+    _authSubscription = _auth.authStateChanges().listen((user) {
+      if (user != null) {
+        _listenInbox(user.uid); // 앱 안 알림 목록 (권한과 상관없이)
+        _setupForUser(user);
+      } else {
+        _tokenSubscription?.cancel();
+        _tokenSubscription = null;
+        _inboxSubscription?.cancel();
+        _inboxSubscription = null;
+      }
+    });
+  }
+
+  /// 로그인한 사용자의 알림 권한 및 FCM 토큰 설정
+  static Future<void> _setupForUser(User user) async {
+    try {
+      // 알림 권한 요청
+      final settings = await _messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+        debugPrint('알림 권한이 거부되었습니다.');
+        return;
+      }
+
+      // FCM 토큰 발급
+      // firebase_messaging 17부터 getToken·onTokenRefresh는 "옛 방식" 표시(deprecated)가 붙었지만 지금도 동작한다.
+      // 새 방식(register·onRegistered)은 토큰 대신 설치 ID(FID)를 주고, AndroidManifest 설정과
+      // Cloud Function 보내는 방식까지 같이 바꿔야 해서 마감 전에는 옛 방식을 그대로 쓴다.
+      // TODO(마감 후): register()·onRegistered로 바꾸고 함수도 FID로 보내게 수정
+      // ignore: deprecated_member_use
+      final token = await _messaging.getToken();
+
+      if (token != null) {
+        await _saveToken(user.uid, token);
+        debugPrint('FCM 토큰 저장 완료');
+      }
+
+      // 토큰이 갱신되면 Firestore에도 자동 저장
+      await _tokenSubscription?.cancel();
+
+      // ignore: deprecated_member_use
+      _tokenSubscription = _messaging.onTokenRefresh.listen((newToken) {
+        if (_auth.currentUser?.uid == user.uid) {
+          _saveToken(user.uid, newToken);
+        }
+      });
+    } catch (e) {
+      debugPrint('FCM 초기화 오류: $e');
+    }
+  }
+
+  /// users/{uid}에 FCM 토큰 저장
+  static Future<void> _saveToken(String uid, String token) async {
+    await _firestore.collection('users').doc(uid).set({
+      'fcmToken': token,
+      'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  /// users/{uid}/notifications 최신 50개를 실시간으로 받아 26 알림 목록에 넣는다
+  static void _listenInbox(String uid) {
+    _inboxSubscription?.cancel();
+    _inboxSubscription = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('notifications')
+        .orderBy('createdAt', descending: true)
+        .limit(50)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        final fromServer = [
+          for (final doc in snapshot.docs)
+            AppNotification.fromMap(doc.id, doc.data()),
+        ];
+        // 앱 안에서 만든 알림('n-'으로 시작)은 그대로 두고, 서버 알림만 바꾼다
+        final local = TeamStore.notifications.value
+            .where((n) => n.id.startsWith('n-'))
+            .toList();
+        TeamStore.notifications.value = [...fromServer, ...local];
+      },
+      onError: (Object e) {
+        debugPrint('알림 목록 불러오기 오류: $e');
+      },
+    );
+  }
+
+  /// 읽음 표시를 Firestore에 저장 (26에서 누르거나 "모두 읽음")
+  /// 앱 안에서 만든 알림('n-')은 Firestore에 없어서 건너뛴다.
+  static Future<void> markRead(List<String> ids) async {
+    final uid = _auth.currentUser?.uid;
+    final serverIds = ids.where((id) => !id.startsWith('n-')).toList();
+    if (uid == null || serverIds.isEmpty) return;
+    try {
+      final batch = _firestore.batch();
+      for (final id in serverIds) {
+        batch.update(
+          _firestore.collection('users').doc(uid).collection('notifications').doc(id),
+          {'read': true},
+        );
+      }
+      await batch.commit();
+    } catch (e) {
+      debugPrint('알림 읽음 저장 오류: $e');
+    }
+  }
+
+  /// 로그아웃 직전에 부른다: 내 문서(users/{uid})에서 "이 기기" 토큰을 지운다.
+  /// - 한 기기를 여러 계정이 같이 쓸 때, 로그아웃한 사람의 푸시가 다음 사람에게 뜨지 않게 한다.
+  /// - 내 문서의 토큰이 다른 기기 것(나중에 다른 휴대폰으로 로그인함)이면 지우지 않는다.
+  /// - 로그아웃한 뒤에는 권한이 없어서 못 지우니, 꼭 로그아웃 "전에" 부른다.
+  /// - 앱 안 알림 목록(종·26)은 그대로 남는다 → 다시 로그인하면 놓친 알림을 볼 수 있다.
+  static Future<void> clearMyToken() async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return;
+
+    // 토큰이 바뀌어도 다시 저장하지 않게 구독을 먼저 끊는다
+    await _tokenSubscription?.cancel();
+    _tokenSubscription = null;
+
+    try {
+      // ignore: deprecated_member_use
+      final myDeviceToken = await _messaging.getToken();
+      final ref = _firestore.collection('users').doc(uid);
+      final snapshot = await ref.get();
+      final savedToken = snapshot.data()?['fcmToken'] as String?;
+
+      if (savedToken != null && savedToken == myDeviceToken) {
+        await ref.update({
+          'fcmToken': FieldValue.delete(),
+          'fcmTokenUpdatedAt': FieldValue.delete(),
+        });
+        debugPrint('FCM 토큰 삭제 완료 (로그아웃)');
+      }
+    } catch (e) {
+      // 실패해도 로그아웃은 계속한다
+      debugPrint('FCM 토큰 삭제 오류: $e');
+    }
+  }
+}

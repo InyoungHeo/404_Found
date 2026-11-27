@@ -7,6 +7,7 @@ import '../logic/schedule_logic.dart';
 import '../logic/task_logic.dart';
 import '../models/models.dart';
 import '../services/event_service.dart';
+import '../services/notification_service.dart';
 import '../services/schedule_service.dart';
 import '../services/task_service.dart';
 import '../services/team_service.dart';
@@ -97,7 +98,9 @@ class TeamStore {
   static final ValueNotifier<Map<String, List<FeedbackComment>>> comments =
       ValueNotifier(sampleComments());
 
-  /// 내 알림 목록 (26). TODO(Firebase 연결 후): users/{uid}/notifications 실시간 구독
+  /// 내 알림 목록 (26).
+  /// - 마감 알림: Cloud Function이 users/{uid}/notifications에 저장 → NotificationService가 실시간으로 받아 여기에 넣는다
+  /// - 앱 안에서 만든 알림(id가 'n-'으로 시작): 앱 메모리에만 있다 (addNotification)
   static final ValueNotifier<List<AppNotification>> notifications =
       ValueNotifier(sampleNotifications());
 
@@ -693,11 +696,17 @@ class TeamStore {
     notifications.value = [
       for (final n in notifications.value) n.id == id ? _read(n) : n,
     ];
+    NotificationService.markRead([id]); // Firestore에도 "읽음" 저장
   }
 
   /// 모두 읽음 (26 "모두 읽음")
   static void markAllRead() {
+    final unreadIds = [
+      for (final n in notifications.value)
+        if (!n.read) n.id,
+    ];
     notifications.value = [for (final n in notifications.value) _read(n)];
+    NotificationService.markRead(unreadIds); // Firestore에도 "읽음" 저장
   }
 
   static AppNotification _read(AppNotification n) => AppNotification(
@@ -712,7 +721,7 @@ class TeamStore {
 
   /// 앱 안에서 알림 하나 만들기 (승인·평가 완료·기준 변경 때)
   /// 25에서 "팀 변경·피드백 알림"을 껐으면 마감 알림 말고는 만들지 않는다.
-  /// TODO(알림 연결 후): 마감 리마인드(D-3·D-1·당일·지연)와 Firestore 저장
+  /// (마감 리마인드는 Cloud Function이 Firestore에 저장하고 NotificationService가 받아 온다)
   static void addNotification(
     NotificationType type,
     String title,

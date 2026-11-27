@@ -7,6 +7,7 @@ import '../data/team_store.dart';
 import '../data/temp_store.dart';
 import '../models/app_user.dart';
 import '../models/team.dart';
+import 'notification_service.dart';
 
 class AuthService {
   AuthService._();
@@ -154,6 +155,10 @@ class AuthService {
   ///
   /// ⚠️ Firestore에 저장된 내 정보·팀은 지우지 않는다. (탈퇴가 아니라 로그아웃이므로)
   static Future<void> signOut() async {
+    // 이 기기 알림 토큰을 내 문서에서 먼저 지운다 (로그아웃 뒤에는 권한이 없어 못 지움)
+    // 인터넷이 느려도 로그아웃이 멈추지 않게 최대 5초만 기다린다.
+    await NotificationService.clearMyToken()
+        .timeout(const Duration(seconds: 5), onTimeout: () {});
     await _auth.signOut();
     try {
       await _initializeGoogleSignIn(); // Google 로그아웃 전에 초기화가 필요하다

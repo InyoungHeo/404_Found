@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'app.dart';
 import 'firebase_options.dart';
+import 'services/notification_service.dart';
 import 'services/team_service.dart';
 
 Future<void> main() async {
@@ -10,8 +11,11 @@ Future<void> main() async {
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  // 로그인하면 내가 속한 팀 목록을 Firestore에서 실시간으로 받아 온다 (03 팀 목록)
+  // 팀 목록 실시간 연결
   TeamService.start();
+
+  // FCM 알림 서비스 시작
+  await NotificationService.start();
 
   runApp(const TeamAPlusApp());
 }
