@@ -606,14 +606,15 @@ class _PostCard extends StatelessWidget {
                     label: 'AI 평가 받기',
                     icon: Icons.auto_awesome_outlined,
                     expand: true,
-                    // 과제 유형을 고르면 바로 평가가 시작된다 (14 AI 평가 중)
+                    // 누르면 바로 평가가 시작된다 (14 AI 평가 중)
                     onPressed: () => _startAiEvaluation(context, taskId, submission.version),
                   ),
                   const SizedBox(height: 10),
+                  // 평가는 앱 안에서 하므로 앱을 닫으면 멈춘다 → 빨간 글씨로 안내 (12-2 "수정 요청"과 같은 색)
                   Text(
-                    '평가는 1분 정도 걸려요. 끝날 때까지 앱을 닫지 말아 주세요.',
+                    '평가가 끝날 때까지 앱을 열어 두세요. 앱을 닫으면 평가가 멈춰요.',
                     textAlign: TextAlign.center,
-                    style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+                    style: AppTextStyles.caption12.copyWith(color: AppColors.alert),
                   ),
                 ],
               ),
@@ -624,58 +625,10 @@ class _PostCard extends StatelessWidget {
   }
 }
 
-/// "AI 평가 받기": 과제 유형을 고르고 → 14 AI 평가 중으로
-/// 한 번 고른 유형은 기억해서 다음에 미리 선택돼 있다.
-Future<void> _startAiEvaluation(BuildContext context, String taskId, int version) async {
-  final chosen = await showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => _TaskTypeSheet(selected: TeamStore.taskTypes[taskId]),
-  );
-  if (chosen == null || !context.mounted) return;
-  TeamStore.taskTypes[taskId] = chosen;
+/// "AI 평가 받기": 바로 14 AI 평가 중으로
+/// 과제 유형(형식)은 따로 고르지 않는다. 업무의 "설명 · 요구사항"에 적힌 내용을 AI가 읽고 파악한다.
+void _startAiEvaluation(BuildContext context, String taskId, int version) {
   context.push(Routes.evaluate(taskId, version: version));
-}
-
-/// 과제 유형 고르기 (AI 평가 받기 누를 때 아래에서 올라오는 창)
-class _TaskTypeSheet extends StatelessWidget {
-  const _TaskTypeSheet({this.selected});
-
-  /// 지난번에 고른 유형 (없으면 null)
-  final String? selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 0, AppSpacing.screenH, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('과제 유형을 골라 주세요', style: AppTextStyles.heading16),
-            const SizedBox(height: 4),
-            Text(
-              '유형에 맞는 기준으로 평가해요',
-              style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            for (final type in GeminiService.taskTypes)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
-                title: Text(type, style: AppTextStyles.body14Medium),
-                trailing: type == selected
-                    ? const Icon(Icons.check_rounded, color: AppColors.secondary)
-                    : null,
-                onTap: () => Navigator.of(context).pop(type),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// 회색 바탕 위 흰 종이 모양 (PDF 미리보기 자리)

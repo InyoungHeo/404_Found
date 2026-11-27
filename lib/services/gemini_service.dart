@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter/foundation.dart';
@@ -10,7 +9,7 @@ import '../models/evaluation.dart';
 /// Gemini AI 기능 모음 (Firebase AI Logic 사용, API 키는 코드에 없음)
 /// 평가 방식: Figma "6. 평가 기준 개편안" 기준
 /// - 기본 평가 항목 7개는 고정 (사용자가 못 바꿈)
-/// - 과제 유형은 사용자가 꼭 고른다
+/// - 과제 유형(형식)은 따로 고르지 않고, 업무 설명·요구사항에 같이 적는다 → AI가 거기서 파악
 /// - 업무 설명·요구사항(교수님 강조사항 포함)이 추가 평가 기준
 /// - 배점은 AI가 과제에 맞게 정하고, 총점은 앱(AiEvaluation.totalScore)이 계산
 /// - 결과 화면에는 총점 + 주요 개선 사항만 보여준다
@@ -47,19 +46,6 @@ class GeminiService {
     (name: '근거 및 자료 활용', description: '근거·데이터가 충분하고 출처를 밝혔는가'),
     (name: '독창성 및 비판적 사고', description: '기존 자료를 베끼는 데 그치지 않았는가'),
     (name: '표현 및 완성도', description: '문장이 명확하고 형식이 일관적인가'),
-  ];
-
-  /// 과제 유형 목록 (평가 프롬프트의 과제 유형 예시 그대로)
-  /// 새 업무 화면에서 이 중 하나를 꼭 고르게 한다.
-  static const taskTypes = <String>[
-    '논문 조사 및 문헌 분석',
-    '발표 자료 및 발표 대본',
-    '프로그래밍 및 실습 과제',
-    '실험 보고서',
-    '기획서 및 제안서',
-    '독후감 및 감상문',
-    '데이터 분석 및 프로젝트 보고서',
-    '기타 학업 과제',
   ];
 
   // 모델은 처음 쓸 때 한 번만 만든다 (Firebase 초기화 이후에 만들어짐)
@@ -164,8 +150,8 @@ class GeminiService {
 
 [앱 사용법] 하단 탭: 홈 · 업무 · AI · 일정 · 지표
 - 새 업무 만들기: 업무 탭 → 새 업무. "AI 추천 받기"로 담당자를 추천받을 수 있어.
-- 교수님 강조사항·요구사항 적기: 새 업무(또는 업무 수정)의 "설명 · 요구사항" 칸. AI 평가 기준에도 쓰여.
-- 과제물 올리기·AI 평가: 업무 상세 → 과제물 → "과제물 올리기"(PDF) → "AI 평가 받기"에서 과제 유형 고르기.
+- 과제 형식·요구사항·교수님 강조사항 적기: 새 업무(또는 업무 수정)의 "설명 · 요구사항" 칸. AI 평가 기준에도 쓰여.
+- 과제물 올리기·AI 평가: 업무 상세 → 과제물 → "과제물 올리기"(PDF) → "AI 평가 받기". 과제 형식은 새 업무의 "설명 · 요구사항"에 같이 적어.
 - 일정 추가·수정·취소: 일정 탭에서 추가하거나, 일정을 눌러 상세 화면에서 수정·삭제.
 - 지표 보기: 지표 탭 (마감 준수율, 팀원별 AI 평가 점수, 종합 점수).
 - 선호 역할·내 시간표 수정: 마이페이지 → 선호 역할 수정 / 내 일정 수정.
@@ -260,29 +246,27 @@ class GeminiService {
   /// - pdfBytes: 과제물 PDF 파일
   /// - submissionVersion: 과제물 버전 (v1, v2…)
   /// - criteriaVersion: 평가 기준 버전 (업무 설명을 고칠 때마다 올라감)
-  /// - taskType: 과제 유형 (꼭 필요, taskTypes 중 하나)
-  /// - taskDescription: 업무 설명·요구사항 (교수님 강조사항 포함) = 추가 평가 기준
+  /// - taskDescription: 업무 설명·요구사항 (과제 형식·교수님 강조사항 포함) = 추가 평가 기준
+  ///   과제 유형은 따로 받지 않고 AI가 여기서 파악한다 (없으면 제출물을 보고 판단)
   /// - taskName: 있으면 넣기
   /// - 실패하면 GeminiEvaluationException을 던진다 (message를 화면에 그대로 보여주면 됨)
   Future<AiEvaluation> evaluate({
     required Uint8List pdfBytes,
     required int submissionVersion,
     required int criteriaVersion,
-    required String taskType,
     String? taskDescription,
     String? taskName,
   }) async {
-    _checkInput(pdfBytes, taskDescription, taskType);
+    _checkInput(pdfBytes, taskDescription);
 
     final description = taskDescription?.trim() ?? '';
 
     final parts = <Part>[
       if (taskName != null && taskName.trim().isNotEmpty)
         TextPart('업무 이름: ${taskName.trim()}'),
-      TextPart('과제 유형: ${taskType.trim()}'),
       TextPart(description.isNotEmpty
-          ? '업무 설명·요구사항 (추가 평가 기준, 교수님 강조사항 포함):\n$description'
-          : '업무 설명·요구사항: 없음. 과제 유형과 제출물에서 확인되는 정보만으로 평가해.'),
+          ? '업무 설명·요구사항 (과제 형식·추가 평가 기준·교수님 강조사항 포함):\n$description'
+          : '업무 설명·요구사항: 없음. 과제 유형은 제출물을 보고 판단하고, 제출물에서 확인되는 정보만으로 평가해.'),
       InlineDataPart('application/pdf', pdfBytes),
     ];
 
@@ -311,7 +295,7 @@ class GeminiService {
   // ───────────────────────── 입력 검사 ─────────────────────────
 
   static void _checkInput(
-      Uint8List pdfBytes, String? taskDescription, String taskType) {
+      Uint8List pdfBytes, String? taskDescription) {
     if (pdfBytes.isEmpty) {
       throw const GeminiEvaluationException('PDF 파일이 비어 있어요.');
     }
@@ -326,9 +310,6 @@ class GeminiService {
     if ((taskDescription?.length ?? 0) > maxDescriptionLength) {
       throw const GeminiEvaluationException(
           '업무 설명·요구사항은 1000자까지 쓸 수 있어요.');
-    }
-    if (taskType.trim().isEmpty) {
-      throw const GeminiEvaluationException('과제 유형을 골라 주세요.');
     }
   }
 
@@ -647,15 +628,15 @@ const _evaluationRuleTemplate = r'''
 
 [입력]
 - 과제물 PDF
-- 과제 유형: 항상 주어져. 그 유형의 목적과 특성에 맞는 평가 관점을 정하는 데 써.
-- 업무 설명·요구사항: 팀원이 적은 과제 안내와 교수님 강조사항이야. "추가 평가 기준"으로 반영해.
+- 업무 설명·요구사항: 팀원이 적은 과제 형식(예: 데이터 분석 보고서, 발표 자료), 과제 안내, 교수님 강조사항이야. "추가 평가 기준"으로 반영해.
+- 과제 유형: 따로 주어지지 않아. 업무 설명·요구사항에 적힌 과제 형식에서 파악하고, 적혀 있지 않으면 제출물을 보고 판단해. 그 유형의 목적과 특성에 맞는 평가 관점을 정하는 데 써.
 - 업무 이름: 있을 때만 주어져.
 
 [과제 유형과 자료 해석]
-1. 업무 설명·요구사항이 있으면 먼저 과제의 목적, 필수 요구사항, 제출 형식, 평가 조건을 파악해.
+1. 업무 설명·요구사항이 있으면 먼저 과제 유형(형식), 목적, 필수 요구사항, 제출 형식, 평가 조건을 파악해.
 2. 과제 유형에 맞는 평가 관점을 적용해. 모든 과제에 같은 배점을 기계적으로 적용하지 마.
 3. 요구사항에 없는 내용을 필수 요건으로 보거나 임의로 감점하지 마.
-4. 요구사항이 없으면 과제 유형과 제출물에서 확인되는 정보만으로 평가하고, 확인할 수 없는 요구사항은 추측하지 마.
+4. 요구사항이 없으면 제출물을 보고 과제 유형을 판단하고, 제출물에서 확인되는 정보만으로 평가해. 확인할 수 없는 요구사항은 추측하지 마.
 5. 과제 유형은 평가 방향을 정하는 기준이지만, 업무 설명·요구사항보다 우선하지 않아.
 
 [평가 원칙]

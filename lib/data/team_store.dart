@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -431,10 +430,6 @@ class TeamStore {
 
   /// 그 과제물의 PDF 파일 내용 (예시로 들어 있는 과제물이면 null)
   static Uint8List? submissionFile(String submissionId) => _submissionFiles[submissionId];
-
-  /// 업무별로 마지막에 고른 과제 유형 ("AI 평가 받기"를 누를 때 고른다)
-  /// TODO(Firebase 연결 후): 업무(Task)에 저장한다.
-  static final Map<String, String> taskTypes = {};
 
   /// 과제물 올리기 (12 "과제물 올리기", 12-2 "새 버전 올리기")
   ///
