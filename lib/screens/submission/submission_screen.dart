@@ -90,16 +90,24 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
     if (!first) _snack('${added.fileName}${_objectParticle(added.fileName)} v${added.version}으로 올렸어요');
   }
 
-  void _sendComment(int version) {
+  /// 댓글 보내기 → Firestore에 저장 (팀원 화면에도 바로 보인다)
+  Future<void> _sendComment(int version) async {
     final text = _comment.text.trim();
     if (text.isEmpty) return;
-    TeamStore.addComment(
-      _taskId,
-      text: text,
-      isChangeRequest: _isChangeRequest,
-      submissionVersion: version,
-      parentId: _replyTo?.id,
-    );
+    try {
+      await TeamStore.addComment(
+        _taskId,
+        text: text,
+        isChangeRequest: _isChangeRequest,
+        submissionVersion: version,
+        parentId: _replyTo?.id,
+      );
+    } catch (e) {
+      debugPrint('댓글 저장 오류: $e');
+      if (mounted) _snack('댓글을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+      return; // 실패하면 쓴 글은 지우지 않고 남겨 둔다
+    }
+    if (!mounted) return;
     _comment.clear();
     setState(() {
       _isChangeRequest = false;
@@ -231,7 +239,10 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
                     latestVersion: latest.version,
                     uploaderId: selected.uploadedBy,
                     onReply: () => _startReply(topLevel[i]),
-                    onToggleResolved: () => TeamStore.toggleResolved(_taskId, topLevel[i].id),
+                    onToggleResolved: () => TeamStore.toggleResolved(_taskId, topLevel[i].id).catchError((Object e) {
+                      debugPrint('해결 표시 저장 오류: $e');
+                      if (mounted) _snack('해결 표시를 저장하지 못했어요. 다시 시도해 주세요.');
+                    }),
                   ),
                 ],
               ],
