@@ -34,7 +34,7 @@ class TeamListScreen extends StatelessWidget {
             body: SafeArea(
               child: Column(
                 children: [
-                  _Header(name: name, hasNewNotice: teams.isNotEmpty),
+                  _Header(name: name),
                   Expanded(
                     child: teams.isEmpty
                         ? _EmptyBody(name: name)
@@ -62,12 +62,9 @@ class TeamListScreen extends StatelessWidget {
 
 /// 맨 위 줄: TeamA+ 글자 / 알림 종 / 프로필 아바타
 class _Header extends StatelessWidget {
-  const _Header({required this.name, required this.hasNewNotice});
+  const _Header({required this.name});
 
   final String name;
-
-  /// 안 읽은 알림이 있으면 종 위에 빨간 점
-  final bool hasNewNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -78,28 +75,33 @@ class _Header extends StatelessWidget {
         child: Row(
           children: [
             Expanded(child: Text('TeamA+', style: AppTextStyles.title22)),
-            IconButton(
-              onPressed: () => context.push(Routes.notifications),
-              tooltip: '알림',
-              icon: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  const Icon(Icons.notifications_none_rounded, size: 24, color: AppColors.textPrimary),
-                  if (hasNewNotice)
-                    Positioned(
-                      right: 1,
-                      top: 1,
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppColors.alert,
-                          shape: BoxShape.circle,
+            // 안 읽은 알림(26)이 있으면 종 위에 빨간 점 — 알림이 오면 바로 다시 그린다
+            ListenableBuilder(
+              listenable: TeamStore.notifications,
+              builder: (context, _) =>
+                IconButton(
+                  onPressed: () => context.push(Routes.notifications),
+                  tooltip: '알림',
+                  icon: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      const Icon(Icons.notifications_none_rounded, size: 24, color: AppColors.textPrimary),
+                      if (TeamStore.unreadCount > 0)
+                        Positioned(
+                          right: 1,
+                          top: 1,
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: AppColors.alert,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                ),
             ),
             const SizedBox(width: 6),
             InkWell(

@@ -22,7 +22,8 @@ import '../../widgets/widgets.dart';
 ///   3) Gemini가 실패하면 업무 글의 단어로 역할을 찾는다
 /// - 난이도는 AI가 제안하고 사람이 확정한다 (쉬움 · 보통 · 어려움)
 /// - 저장하면 Firestore teams/{teamId}/tasks에 저장되고 팀원 화면에 실시간 반영
-/// - 마감일, 리마인드 (D-3 · D-1 · 당일 · 지연 — 완료 전까지만)
+/// - 마감일, 리마인드 (D-3 · D-1 · 당일 중 선택 — 완료 전까지만)
+///   지연 알림(마감 1~3일 지남)은 고르지 않아도 항상 간다 (Cloud Function)
 class TaskFormScreen extends StatefulWidget {
   const TaskFormScreen({super.key, this.taskId});
 
@@ -249,7 +250,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       return;
     }
 
-    // 리마인드는 D-3 → D-1 → 당일 → 지연 순서로 저장
+    // 리마인드는 D-3 → D-1 → 당일 순서로 저장 (지연은 항상 보내서 고르지 않음)
     final reminders = ReminderTiming.values.where(_reminders.contains).toList();
 
     setState(() {
@@ -350,7 +351,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
             const SizedBox(height: 20),
             AppInput(
               label: '설명 · 요구사항',
-              hint: 'AI 평가에도 참고돼요\n(교수님 강조사항 포함하여 작성해주세요.)',
+              hint: '과제 형식과 요구사항을 적어 주세요\n예: 데이터 분석 보고서, 10쪽 이내, 시각화 3개 이상\nAI 평가 기준이 돼요 · 교수님 강조사항도 꼭 적어 주세요',
               controller: _description,
               maxLines: 3,
             ),
@@ -471,13 +472,22 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
+                // 지연은 칩으로 고르지 않는다 (항상 보내는 알림)
                 for (final timing in ReminderTiming.values)
-                  AppChip(
-                    label: _reminderLabel(timing),
-                    selected: _reminders.contains(timing),
-                    onTap: () => _toggleReminder(timing),
-                  ),
+                  if (timing != ReminderTiming.overdue)
+                    AppChip(
+                      label: _reminderLabel(timing),
+                      selected: _reminders.contains(timing),
+                      onTap: () => _toggleReminder(timing),
+                    ),
               ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '마감이 지나도 완료하지 않으면 3일 동안 매일 지연 알림이 자동으로 가요',
+              style: AppTextStyles.caption12.copyWith(
+                color: AppColors.textTertiary,
+              ),
             ),
             const SizedBox(height: 32),
             AppButton(

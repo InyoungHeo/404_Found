@@ -1,12 +1,13 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
 import '../logic/schedule_logic.dart';
 import '../logic/task_logic.dart';
 import '../models/models.dart';
+import '../services/comment_service.dart';
 import '../services/event_service.dart';
+import '../services/notification_service.dart';
 import '../services/schedule_service.dart';
 import '../services/task_service.dart';
 import '../services/team_service.dart';
@@ -34,6 +35,10 @@ class TeamStore {
 
   /// 현재 선택한 팀의 일정 실시간 구독 (teams/{teamId}/events)
   static StreamSubscription<List<Event>>? _eventsSub;
+
+  /// 업무별 피드백 댓글 실시간 구독 {업무 id: 구독} (teams/{teamId}/tasks/{taskId}/comments)
+  /// 업무 목록이 바뀔 때마다 새 업무는 구독을 시작하고, 지워진 업무는 끊는다.
+  static final Map<String, StreamSubscription<List<FeedbackComment>>> _commentSubs = {};
 
   /// 로그인한 내 Firebase uid (로그인 안 했으면 빈 글자)
   static String get myUid => TeamService.myUid ?? '';
@@ -94,10 +99,13 @@ class TeamStore {
       ValueNotifier(sampleEvaluations());
 
   /// 업무별 피드백 댓글 {업무 id: [댓글 …]} (12-2)
+  /// Firestore teams/{teamId}/tasks/{taskId}/comments를 실시간으로 받아 채운다 (_syncCommentSubs).
   static final ValueNotifier<Map<String, List<FeedbackComment>>> comments =
       ValueNotifier(sampleComments());
 
-  /// 내 알림 목록 (26). TODO(Firebase 연결 후): users/{uid}/notifications 실시간 구독
+  /// 내 알림 목록 (26).
+  /// - 마감 알림: Cloud Function이 users/{uid}/notifications에 저장 → NotificationService가 실시간으로 받아 여기에 넣는다
+  /// - 앱 안에서 만든 알림(id가 'n-'으로 시작): 앱 메모리에만 있다 (addNotification)
   static final ValueNotifier<List<AppNotification>> notifications =
       ValueNotifier(sampleNotifications());
 
@@ -133,6 +141,8 @@ class TeamStore {
 
     _eventsSub?.cancel();
     _eventsSub = null;
+
+    _cancelCommentSubs();
 
     members.value = <TeamMember>[];
     tasks.value = <Task>[];
@@ -180,9 +190,11 @@ class TeamStore {
       },
     );
 
-    // 이전 업무 구독 종료
+    // 이전 업무 구독 종료 (그 업무들의 댓글 구독도 같이)
     _tasksSub?.cancel();
     tasks.value = <Task>[];
+    _cancelCommentSubs();
+    comments.value = <String, List<FeedbackComment>>{};
 
     // 새 팀 업무 목록 실시간 조회
     _tasksSub = TaskService.watchTasks(selected.id).listen(
@@ -192,6 +204,8 @@ class TeamStore {
         }
 
         tasks.value = teamTasks;
+        // 업무가 생기거나 지워지면 댓글 구독도 맞춘다
+        _syncCommentSubs(selected.id, teamTasks);
       },
       onError: (error) {
         debugPrint('업무 불러오기 오류: $error');
@@ -227,6 +241,40 @@ class TeamStore {
 
     // 팀 일정이 도착하기 전에도 내 시간표는 먼저 보이게
     syncMySchedule();
+  }
+
+  /// 업무 목록에 맞춰 업무별 댓글 구독을 시작하거나 끊는다.
+  /// 12 과제물 화면, 23 AI 도우미 "미해결 피드백 수"가 이 값을 쓴다.
+  static void _syncCommentSubs(String teamId, List<Task> teamTasks) {
+    if (useSampleData) return; // 예시 데이터 모드에서는 예시 댓글을 그대로 쓴다
+    final ids = {for (final t in teamTasks) t.id};
+
+    // 지워진 업무: 구독 끊고 댓글도 빼기
+    for (final id in _commentSubs.keys.where((id) => !ids.contains(id)).toList()) {
+      _commentSubs.remove(id)?.cancel();
+      comments.value = {...comments.value}..remove(id);
+    }
+
+    // 새 업무: 댓글 실시간 구독 시작
+    for (final id in ids.where((id) => !_commentSubs.containsKey(id))) {
+      _commentSubs[id] = CommentService.watchComments(teamId, id).listen(
+        (list) {
+          if (team.value.id != teamId) return; // 그새 다른 팀을 열었으면 무시
+          comments.value = {...comments.value, id: list};
+        },
+        onError: (Object error) {
+          debugPrint('댓글 불러오기 오류: $error');
+        },
+      );
+    }
+  }
+
+  /// 댓글 구독을 모두 끊는다 (팀을 바꾸거나 로그아웃할 때)
+  static void _cancelCommentSubs() {
+    for (final sub in _commentSubs.values) {
+      sub.cancel();
+    }
+    _commentSubs.clear();
   }
 
   /// 달력 일정(events)을 다시 합친다: 팀 일정 + 내 시간표 + 다른 팀원 시간표.
@@ -355,11 +403,14 @@ class TeamStore {
   }
 
   /// 업무의 피드백 댓글 (최신순)
-  static List<FeedbackComment> commentsOf(String taskId) =>
-      [...?comments.value[taskId]]..sort(
-        (a, b) =>
-            (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
+  /// 방금 쓴 댓글은 서버 시각이 오기 전까지 createdAt이 비어 있어서 "지금"으로 본다
+  /// (비어 있는 값을 아주 옛날로 보면 잠깐 맨 아래에 보였다가 위로 튀어 오른다).
+  static List<FeedbackComment> commentsOf(String taskId) {
+    final justNow = DateTime.now();
+    return [...?comments.value[taskId]]..sort(
+        (a, b) => (b.createdAt ?? justNow).compareTo(a.createdAt ?? justNow),
       );
+  }
 
   /// 아직 처리 안 한 AI 제안 중 첫 번째 (없으면 null)
   static AiSuggestion? get pendingSuggestion {
@@ -429,10 +480,6 @@ class TeamStore {
   /// 그 과제물의 PDF 파일 내용 (예시로 들어 있는 과제물이면 null)
   static Uint8List? submissionFile(String submissionId) => _submissionFiles[submissionId];
 
-  /// 업무별로 마지막에 고른 과제 유형 ("AI 평가 받기"를 누를 때 고른다)
-  /// TODO(Firebase 연결 후): 업무(Task)에 저장한다.
-  static final Map<String, String> taskTypes = {};
-
   /// 과제물 올리기 (12 "과제물 올리기", 12-2 "새 버전 올리기")
   ///
   /// 과제물 화면에서 file_picker로 고른 PDF(fileName, bytes)를 받는다.
@@ -464,49 +511,35 @@ class TeamStore {
 
   /// 피드백 댓글 남기기 (12-1, 12-2 아래 입력칸)
   /// 답글은 수정 요청이 될 수 없다 (원래 댓글에서 해결 표시)
-  static void addComment(
+  static Future<void> addComment(
     String taskId, {
     required String text,
     required bool isChangeRequest,
     int? submissionVersion,
     String? parentId,
-  }) {
-    final comment = FeedbackComment(
-      id: 'cm-${DateTime.now().microsecondsSinceEpoch}',
-      authorId: myUid,
+  }) async {
+    // Firestore에 저장하면 실시간 구독(_syncCommentSubs)으로 화면에 바로 들어온다.
+    await CommentService.addComment(
+      teamId: team.value.id,
+      taskId: taskId,
       text: text,
+      isChangeRequest: isChangeRequest,
       submissionVersion: submissionVersion,
-      isChangeRequest: parentId == null && isChangeRequest,
       parentId: parentId,
-      createdAt: now,
     );
-
-    comments.value = {
-      ...comments.value,
-      taskId: [...?comments.value[taskId], comment],
-    };
   }
 
   /// 수정 요청을 해결됨 ↔ 미해결로 바꾸기 (12-2 "해결로 표시")
-  static void toggleResolved(String taskId, String commentId) {
-    comments.value = {
-      ...comments.value,
-      taskId: [
-        for (final c in comments.value[taskId] ?? const <FeedbackComment>[])
-          c.id == commentId
-              ? FeedbackComment(
-                  id: c.id,
-                  authorId: c.authorId,
-                  text: c.text,
-                  submissionVersion: c.submissionVersion,
-                  isChangeRequest: c.isChangeRequest,
-                  resolved: !c.resolved,
-                  parentId: c.parentId,
-                  createdAt: c.createdAt,
-                )
-              : c,
-      ],
-    };
+  static Future<void> toggleResolved(String taskId, String commentId) async {
+    final list = comments.value[taskId] ?? const <FeedbackComment>[];
+    final matches = list.where((c) => c.id == commentId);
+    if (matches.isEmpty) return;
+    await CommentService.setResolved(
+      teamId: team.value.id,
+      taskId: taskId,
+      commentId: commentId,
+      resolved: !matches.first.resolved,
+    );
   }
 
   /// 평가 기준 저장 (13 "저장") — 새 버전이 된다. 이전 평가 점수는 그때 버전 그대로 남는다.
@@ -693,11 +726,17 @@ class TeamStore {
     notifications.value = [
       for (final n in notifications.value) n.id == id ? _read(n) : n,
     ];
+    NotificationService.markRead([id]); // Firestore에도 "읽음" 저장
   }
 
   /// 모두 읽음 (26 "모두 읽음")
   static void markAllRead() {
+    final unreadIds = [
+      for (final n in notifications.value)
+        if (!n.read) n.id,
+    ];
     notifications.value = [for (final n in notifications.value) _read(n)];
+    NotificationService.markRead(unreadIds); // Firestore에도 "읽음" 저장
   }
 
   static AppNotification _read(AppNotification n) => AppNotification(
@@ -712,7 +751,7 @@ class TeamStore {
 
   /// 앱 안에서 알림 하나 만들기 (승인·평가 완료·기준 변경 때)
   /// 25에서 "팀 변경·피드백 알림"을 껐으면 마감 알림 말고는 만들지 않는다.
-  /// TODO(알림 연결 후): 마감 리마인드(D-3·D-1·당일·지연)와 Firestore 저장
+  /// (마감 리마인드는 Cloud Function이 Firestore에 저장하고 NotificationService가 받아 온다)
   static void addNotification(
     NotificationType type,
     String title,

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/task.dart';
+import 'comment_service.dart';
 
 /// 팀 업무 Firestore 연결 (09 업무 목록, 10 새 업무·수정, 11 업무 상세).
 ///
@@ -60,11 +61,13 @@ class TaskService {
   }
 
   /// 업무 삭제 (11 ··· 메뉴)
-  /// TODO(과제물·AI 평가 연결 후): 아래 submissions·comments·evaluations도 같이 지우기
+  /// 댓글(comments)은 같이 지운다. TODO(과제물·AI 평가 연결 후): submissions·evaluations도 같이 지우기
   static Future<void> deleteTask({
     required String teamId,
     required String taskId,
   }) async {
+    // 업무 아래 댓글을 먼저 지운다 (Firestore는 하위 문서를 자동으로 안 지움)
+    await CommentService.deleteAllComments(teamId: teamId, taskId: taskId);
     await _tasks(teamId).doc(taskId).delete();
   }
 
