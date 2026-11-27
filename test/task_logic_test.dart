@@ -92,11 +92,27 @@ void main() {
       )!;
       expect(r.uid, 'b');
       expect(r.reasons, contains('선호 역할 "데이터 시각화"'));
-      expect(r.reasons, contains('현재 업무가 가장 적고'));
+      expect(r.reasons, contains('남은 업무 부담이 가장 적음'));
+      // 점수표: 역할 50 + 부담 30 + 분배 20 = 100
+      expect(r.candidates.first.total, 100);
     });
 
-    test('마감날 개인 일정이 있으면 점수가 깎인다', () {
-      // 10/20은 팀원 B 시험기간 → 업무가 가장 적은 B 대신 일정이 없는 팀원 C
+    test('AI가 고른 역할(requiredRoles)이 있으면 업무 글에 단어가 없어도 맞춘다', () {
+      final r = recommendAssignee(
+        title: '설문 결과 그래프 만들기',
+        description: '',
+        dueAt: null,
+        members: members,
+        tasks: tasks,
+        events: events,
+        requiredRoles: ['데이터 시각화'],
+      )!;
+      expect(r.uid, 'b');
+      expect(r.candidates.first.matchedRoles, ['데이터 시각화']);
+    });
+
+    test('마감날 개인 일정은 점수를 깎지 않고 경고로만 보여준다', () {
+      // 10/20은 팀원 B 시험기간
       final r = recommendAssignee(
         title: '회의록 정리',
         description: '',
@@ -105,7 +121,28 @@ void main() {
         tasks: tasks,
         events: events,
       )!;
-      expect(r.uid, 'c');
+      final b = r.candidates.firstWhere((c) => c.uid == 'b');
+      expect(b.warnings, contains('마감일에 개인 일정이 있어요'));
+    });
+
+    test('난이도가 높은 업무를 많이 가진 사람은 부담 점수가 낮다', () {
+      final hard = [
+        for (final t in tasks)
+          t.assigneeId == 'b' && !t.isDone ? t.copyWith(difficulty: 3) : t.copyWith(difficulty: 1),
+      ];
+      final r = recommendAssignee(
+        title: '자료 정리',
+        description: '',
+        dueAt: null,
+        members: members,
+        tasks: hard,
+        events: events,
+      )!;
+      // 남은 업무 난이도 합: B 3×2=6 (가장 많음), 나 1×4=4, C 1×3=3
+      final b = r.candidates.firstWhere((c) => c.uid == 'b');
+      expect(b.load, 6);
+      expect(b.loadScore, 0);
+      expect(b.warnings, contains('남은 업무 부담이 팀에서 가장 커요'));
     });
   });
 }

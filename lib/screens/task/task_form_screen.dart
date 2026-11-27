@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/team_store.dart';
 import '../../logic/task_logic.dart';
 import '../../models/models.dart';
+import '../../services/gemini_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -14,8 +15,12 @@ import '../../widgets/widgets.dart';
 ///
 /// - taskId가 없으면 "새 업무", 있으면 그 업무를 불러와 "업무 수정"
 /// - 담당자 카드 3장 (팀원별 남은 업무 수 표시)
-/// - "AI 추천 받기": 선호 역할 · 남은 업무 수 · 마감날 일정을 보고 담당자를 추천
-///   (지금은 규칙 계산 logic/task_logic.dart recommendAssignee, Gemini로 바꿀 수 있음)
+/// - "AI 추천 받기":
+///   1) Gemini가 필요한 역할과 난이도를 판단 (난이도는 팀의 다른 업무와 비교해서 제안)
+///   2) 담당자는 계산식(logic/task_logic.dart recommendAssignee)이 고른다
+///      역할 적합도 50 + 현재 업무 부담 30 + 누적 분배 균형 20, 상위 3명을 점수표로 보여줌
+///   3) Gemini가 실패하면 업무 글의 단어로 역할을 찾는다
+/// - 난이도는 AI가 제안하고 사람이 확정한다 (쉬움 · 보통 · 어려움)
 /// - 저장하면 Firestore teams/{teamId}/tasks에 저장되고 팀원 화면에 실시간 반영
 /// - 마감일, 리마인드 (D-3 · D-1 · 당일 · 지연 — 완료 전까지만)
 class TaskFormScreen extends StatefulWidget {
@@ -50,6 +55,23 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   /// AI 추천 결과 (버튼을 누르기 전에는 null)
   AssigneeRecommendation? _recommendation;
 
+  /// 난이도 1 쉬움 · 2 보통 · 3 어려움 (안 정했으면 null)
+  int? _difficulty;
+
+  /// 사람이 난이도를 직접 눌렀는지 (눌렀으면 AI 제안으로 덮어쓰지 않는다)
+  bool _difficultyTouched = false;
+
+  /// AI가 판단한 필요 역할
+  List<String> _requiredRoles = const [];
+
+  /// 난이도 아래에 보여줄 AI 제안 문구
+  String? _aiNote;
+
+  /// AI 분석 중
+  bool _analyzing = false;
+
+  final _gemini = GeminiService();
+
   /// 업무명 입력 오류 문구
   String? _titleError;
 
@@ -75,6 +97,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         _dueAt = task.dueAt;
         _dueText.text = formatYmd(task.dueAt);
         _reminders = task.reminders.toSet();
+        _difficulty = task.difficulty;
+        _difficultyTouched = task.difficulty != null;
+        _requiredRoles = task.requiredRoles;
       }
     }
   }
@@ -88,24 +113,89 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   }
 
   /// AI 추천 받기
-  void _recommend() {
+  /// Gemini: 필요한 역할 + 난이도(팀 업무와 비교) → 계산식: 담당자 상위 3명
+  Future<void> _recommend() async {
+    if (_analyzing) return;
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _titleError = '업무명을 먼저 입력해 주세요');
+      return;
+    }
+    setState(() => _analyzing = true);
+
+    final members = TeamStore.members.value;
+    // 수정 중인 업무는 빼고 센다 (자기 자신 때문에 업무 수가 늘지 않게)
+    final others =
+        TeamStore.tasks.value.where((t) => t.id != _original?.id).toList();
+    final roleOptions = {for (final m in members) ...m.preferredRoles}.toList();
+    final references = [
+      for (final t in others)
+        if (t.difficulty != null) (title: t.title, difficulty: t.difficulty!),
+    ];
+
+    List<String>? roles;
+    String note;
+    try {
+      final a = await _gemini.analyzeTask(
+        title: title,
+        description: _description.text,
+        roleOptions: roleOptions,
+        referenceTasks: references,
+      );
+      roles = a.roles;
+      note = _analysisNote(a);
+      if (!_difficultyTouched) _difficulty = a.difficulty;
+    } catch (e) {
+      debugPrint('업무 분석 오류, 단어로 역할을 찾음: $e');
+      final reason = e is GeminiEvaluationException ? e.message : '$e';
+      note = 'AI가 판단하지 못해서 업무 글의 단어로 역할을 찾았어요. ($reason)';
+    }
+    if (!mounted) return;
+
     final result = recommendAssignee(
-      title: _title.text,
+      title: title,
       description: _description.text,
       dueAt: _dueAt,
-      members: TeamStore.members.value,
-      // 수정 중인 업무는 빼고 센다 (자기 자신 때문에 업무 수가 늘지 않게)
-      tasks: TeamStore.tasks.value.where((t) => t.id != _original?.id).toList(),
+      members: members,
+      tasks: others,
       events: TeamStore.events.value,
+      requiredRoles: roles,
     );
 
-    if (result == null) return;
-
     setState(() {
-      _recommendation = result;
-      _assigneeId = result.uid; // 추천한 사람을 미리 골라 둔다. 다른 사람을 눌러 바꿀 수 있다.
+      _analyzing = false;
+      _aiNote = note;
+      _requiredRoles = roles ?? result?.neededRoles ?? const [];
+      if (result != null) {
+        _recommendation = result;
+        _assigneeId = result.uid; // 추천한 사람을 미리 골라 둔다. 다른 사람을 눌러 바꿀 수 있다.
+      }
     });
   }
+
+  /// 예: AI 제안: 보통 · "중간발표 PPT"보다 어렵고 "로그인 구현"보다 쉬워요
+  String _analysisNote(TaskAnalysis a) {
+    final h = a.harderThan;
+    final e = a.easierThan;
+    final compare = h.isNotEmpty && e.isNotEmpty
+        ? '"$h"보다 어렵고 "$e"보다 쉬워요'
+        : h.isNotEmpty
+        ? '"$h"보다 어려워요'
+        : e.isNotEmpty
+        ? '"$e"보다 쉬워요'
+        : a.reason;
+    final head = _difficultyTouched
+        ? 'AI 제안은 ${_difficultyLabel(a.difficulty)}이에요'
+        : 'AI 제안: ${_difficultyLabel(a.difficulty)}';
+    final tail = compare == a.reason || a.reason.isEmpty ? '' : '\n${a.reason}';
+    return '$head · $compare$tail';
+  }
+
+  static String _difficultyLabel(int d) => switch (d) {
+    1 => '쉬움',
+    3 => '어려움',
+    _ => '보통',
+  };
 
   /// 마감일 고르기 (시간은 23:59로 둔다)
   Future<void> _pickDate() async {
@@ -178,6 +268,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           assigneeId: _assigneeId!,
           dueAt: _dueAt!,
           reminders: reminders,
+          difficulty: _difficulty,
+          requiredRoles: _requiredRoles,
           createdBy: TeamStore.myUid,
           // 만든 시각: 실제 지금 시각 (Firestore 저장 때는 서버 시각으로 다시 적힌다)
           createdAt: DateTime.now(),
@@ -192,6 +284,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           assigneeId: _assigneeId,
           dueAt: _dueAt,
           reminders: reminders,
+          difficulty: _difficulty,
+          requiredRoles: _requiredRoles,
         );
 
         await TeamStore.updateTask(updatedTask);
@@ -262,16 +356,55 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
             ),
             const SizedBox(height: 20),
 
+            // ── 난이도 (AI 제안 → 사람이 확정) ──
+            Row(
+              children: [
+                Text('난이도', style: label),
+                const SizedBox(width: 6),
+                Text(
+                  '· 팀의 다른 업무와 비교해서 정해요',
+                  style: AppTextStyles.caption12.copyWith(
+                    color: AppColors.textTertiary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final d in const [1, 2, 3])
+                  AppChip(
+                    label: _difficultyLabel(d),
+                    selected: _difficulty == d,
+                    onTap: () => setState(() {
+                      _difficulty = d;
+                      _difficultyTouched = true;
+                    }),
+                  ),
+              ],
+            ),
+            if (_aiNote != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _aiNote!,
+                style: AppTextStyles.caption12.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+
             // ── 담당자 ──
             Row(
               children: [
                 Expanded(child: Text('담당자', style: label)),
                 AppButton(
-                  label: 'AI 추천 받기',
+                  label: _analyzing ? '분석 중...' : 'AI 추천 받기',
                   icon: Icons.auto_awesome_outlined,
                   style: AppButtonStyle.outline,
                   size: AppButtonSize.small,
-                  onPressed: _recommend,
+                  onPressed: _analyzing ? null : _recommend,
                 ),
               ],
             ),
@@ -464,12 +597,25 @@ class _RecommendationBox extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 예: 팀원 B를 추천해요. 선호 역할 "데이터 시각화" · 현재 업무가 가장 적고
+                // 예: 팀원 B를 추천해요. 선호 역할 "데이터 시각화" · 남은 업무 부담이 가장 적음
                 Text(
                   '$name${_objectParticle(name)} 추천해요.'
                   '${reasons.isEmpty ? '' : ' ${reasons.join(' · ')}'}',
                   style: AppTextStyles.caption13Medium,
                 ),
+                if (recommendation.neededRoles.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '필요한 역할: ${recommendation.neededRoles.join(', ')}',
+                    style: AppTextStyles.caption12.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                // 상위 3명 점수표 (역할 50 · 부담 30 · 분배 20)
+                for (var i = 0; i < recommendation.candidates.length && i < 3; i++)
+                  _CandidateRow(rank: i + 1, candidate: recommendation.candidates[i]),
                 const SizedBox(height: 4),
                 Text(
                   '추천은 참고용, 직접 고른 사람이 최종 담당자예요',
@@ -480,6 +626,46 @@ class _RecommendationBox extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 후보 한 줄: 1. 팀원 B 86점 / 역할 50 · 부담 22 · 분배 14 / ⚠ 경고
+class _CandidateRow extends StatelessWidget {
+  const _CandidateRow({required this.rank, required this.candidate});
+
+  final int rank;
+  final AssigneeCandidate candidate;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = candidate;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$rank. ${TeamStore.memberName(c.uid)} ${c.total}점',
+            style: AppTextStyles.caption13Medium,
+          ),
+          Text(
+            '역할 ${c.roleScore}/$recommendRoleWeight · '
+            '부담 ${c.loadScore}/$recommendLoadWeight · '
+            '분배 ${c.balanceScore}/$recommendBalanceWeight',
+            style: AppTextStyles.caption12.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+          for (final w in c.warnings)
+            Text(
+              '⚠ $w',
+              style: AppTextStyles.caption12.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
         ],
       ),
     );

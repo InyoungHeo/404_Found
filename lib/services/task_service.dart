@@ -7,7 +7,7 @@ import '../models/task.dart';
 ///
 /// Firestore 구조
 /// ```
-/// teams/{teamId}/tasks/{taskId}   업무 하나 (title, description, assigneeId, dueAt, status, completedAt, reminders, createdBy, createdAt)
+/// teams/{teamId}/tasks/{taskId}   업무 하나 (title, description, assigneeId, dueAt, status, completedAt, reminders, createdBy, createdAt, difficulty, requiredRoles)
 /// ```
 /// 화면은 이 서비스를 직접 부르지 않고 TeamStore(addTask·updateTask·deleteTask·toggleDone)를 통해 쓴다.
 class TaskService {
@@ -54,6 +54,8 @@ class TaskService {
       'status': task.status.name,
       'completedAt': task.completedAt,
       'reminders': task.reminders.map((r) => r.name).toList(),
+      'difficulty': task.difficulty,
+      'requiredRoles': task.requiredRoles,
     });
   }
 

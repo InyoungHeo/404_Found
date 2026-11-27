@@ -31,6 +31,8 @@ class Task {
     ],
     this.createdBy,
     this.createdAt,
+    this.difficulty,
+    this.requiredRoles = const [],
   });
 
   final String id;
@@ -58,6 +60,17 @@ class Task {
   final String? createdBy;
   final DateTime? createdAt;
 
+  /// 난이도: 1 쉬움 · 2 보통 · 3 어려움 (정하지 않았으면 null)
+  /// 새 업무 화면에서 AI가 팀의 다른 업무와 비교해 제안하고, 사람이 확정한다.
+  /// 담당자 추천(남은 업무 부담·누적 분배)과 이후 평가 지표에 쓴다.
+  final int? difficulty;
+
+  /// 이 업무에 필요한 역할 (AI가 팀원 선호 역할 중에서 고른 것)
+  final List<String> requiredRoles;
+
+  /// 계산용 난이도: 정하지 않은 업무는 보통(2)으로 본다
+  int get difficultyOrDefault => difficulty ?? 2;
+
   bool get isDone => status == TaskStatus.done;
 
   /// 기한 안에 끝냈는지 (완료한 업무만 의미 있음)
@@ -77,6 +90,8 @@ class Task {
     TaskStatus? status,
     DateTime? completedAt,
     List<ReminderTiming>? reminders,
+    int? difficulty,
+    List<String>? requiredRoles,
   }) {
     return Task(
       id: id,
@@ -89,6 +104,8 @@ class Task {
       reminders: reminders ?? this.reminders,
       createdBy: createdBy,
       createdAt: createdAt,
+      difficulty: difficulty ?? this.difficulty,
+      requiredRoles: requiredRoles ?? this.requiredRoles,
     );
   }
 
@@ -106,6 +123,8 @@ class Task {
           .toList(),
       createdBy: map['createdBy'] as String?,
       createdAt: readDate(map['createdAt']),
+      difficulty: _readDifficulty(map['difficulty']),
+      requiredRoles: readStringList(map['requiredRoles']),
     );
   }
 
@@ -119,5 +138,13 @@ class Task {
         'reminders': reminders.map((r) => r.name).toList(),
         'createdBy': createdBy,
         'createdAt': createdAt,
+        'difficulty': difficulty,
+        'requiredRoles': requiredRoles,
       };
+
+  /// 1~3이 아닌 값은 정하지 않은 것(null)으로 본다
+  static int? _readDifficulty(Object? value) {
+    final n = (value as num?)?.toInt();
+    return n != null && n >= 1 && n <= 3 ? n : null;
+  }
 }

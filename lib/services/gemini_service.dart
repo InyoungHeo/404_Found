@@ -256,6 +256,129 @@ class GeminiService {
     throw GeminiEvaluationException(_friendlyMessage(lastError), cause: lastError);
   }
 
+  // ─────────────── 업무 분석 (AI 추천 받기: 필요 역할 + 난이도) ───────────────
+
+  static const _taskAnalysisRule = '''
+너는 대학생 팀 프로젝트 앱 "TeamA+"에서 새 업무를 분석하는 도우미야. 담당자는 고르지 마. 아래 두 가지만 판단해.
+
+1. 필요한 역할(roles): [팀원 선호 역할 목록] 중에서 이 업무에 꼭 필요한 역할만 0~3개 골라. 단어가 달라도 뜻이 같으면 골라 (예: "그래프 만들기" → "데이터 시각화"). 목록에 없는 역할은 절대 쓰지 마. 맞는 게 없으면 빈 목록.
+
+2. 난이도(difficulty): 1 쉬움 · 2 보통 · 3 어려움.
+   - 점수를 따로 매기지 말고 [우리 팀 업무]와 "비교"해서 정해. 비교할 때 볼 것: 작업 범위(분량), 필요한 전공 지식, 새로 배워야 하는 것, 다른 사람과 맞춰야 하는 정도.
+   - harderThan: 새 업무보다 쉬운 팀 업무 중 가장 비슷한 것 하나의 이름 그대로. 없으면 빈 문자열.
+   - easierThan: 새 업무보다 어려운 팀 업무 중 가장 비슷한 것 하나의 이름 그대로. 없으면 빈 문자열.
+   - 비교 결과와 맞게 difficulty를 정해. (예: 보통 업무보다 어렵고 어려운 업무보다 쉬우면 2 또는 3 중 더 가까운 쪽)
+   - [우리 팀 업무]가 없으면 위 네 가지 기준만으로 정해.
+   - 업무 이름과 설명만으로 판단하기 어려우면 2로 두고 reason에 "설명이 짧아 보통으로 두었어요"라고 써.
+
+3. reason: 난이도 이유를 해요체 한 문장(40자 이내)으로.
+''';
+
+  static final _taskAnalysisSchema = Schema.object(properties: {
+    'roles': Schema.array(items: Schema.string(description: '팀원 선호 역할 목록에 있는 이름 그대로')),
+    'difficulty': Schema.integer(description: '1 쉬움, 2 보통, 3 어려움'),
+    'harderThan': Schema.string(description: '새 업무보다 쉬운 팀 업무 이름, 없으면 빈 문자열'),
+    'easierThan': Schema.string(description: '새 업무보다 어려운 팀 업무 이름, 없으면 빈 문자열'),
+    'reason': Schema.string(description: '해요체 한 문장 이유'),
+  });
+
+  static GenerativeModel _buildTaskAnalysisModel(String modelName) {
+    return FirebaseAI.googleAI().generativeModel(
+      model: modelName,
+      systemInstruction: Content.system(_taskAnalysisRule),
+      generationConfig: GenerationConfig(
+        responseMimeType: 'application/json',
+        responseSchema: _taskAnalysisSchema,
+        temperature: 0, // 같은 업무는 같은 판단이 나오게
+        thinkingConfig: ThinkingConfig.withThinkingLevel(ThinkingLevel.low),
+      ),
+    );
+  }
+
+  static final List<GenerativeModel> _taskAnalysisModels = [
+    _buildTaskAnalysisModel(_modelName),
+    _buildTaskAnalysisModel(_fallbackModelName),
+  ];
+
+  /// 같은 업무 글 + 같은 비교 대상이면 다시 묻지 않는다 (앱을 끄면 사라짐)
+  static final Map<String, TaskAnalysis> _taskAnalysisCache = {};
+
+  /// 새 업무에 필요한 역할과 난이도를 판단한다 (담당자는 앱의 계산식이 고른다)
+  /// - roleOptions: 팀원들의 선호 역할 목록 (이 중에서만 고른다)
+  /// - referenceTasks: 비교할 팀 업무 (이름 + 난이도 1~3)
+  /// - 팀원 일정 같은 개인 정보는 보내지 않는다
+  /// - 실패하면 GeminiEvaluationException → 화면에서 단어 맞추기로 대신한다
+  Future<TaskAnalysis> analyzeTask({
+    required String title,
+    required String description,
+    required List<String> roleOptions,
+    List<({String title, int difficulty})> referenceTasks = const [],
+  }) async {
+    const labels = {1: '쉬움', 2: '보통', 3: '어려움'};
+    final refs = referenceTasks.take(20).toList();
+    final prompt = StringBuffer()
+      ..writeln('[팀원 선호 역할 목록]')
+      ..writeln(roleOptions.isEmpty ? '없음' : roleOptions.join(', '))
+      ..writeln()
+      ..writeln('[우리 팀 업무]');
+    if (refs.isEmpty) prompt.writeln('없음');
+    for (final r in refs) {
+      prompt.writeln('· ${r.title} (${labels[r.difficulty] ?? '보통'})');
+    }
+    prompt
+      ..writeln()
+      ..writeln('[새 업무]')
+      ..writeln('이름: ${title.trim()}')
+      ..writeln('설명: ${description.trim().isEmpty ? '없음' : description.trim()}');
+
+    final key = prompt.toString();
+    final cached = _taskAnalysisCache[key];
+    if (cached != null) return cached;
+
+    Object? lastError;
+    for (var i = 0; i < _taskAnalysisModels.length; i++) {
+      try {
+        final r = await _taskAnalysisModels[i]
+            .generateContent([Content.text(key)])
+            .timeout(_assistantTimeout);
+        final text = r.text?.trim() ?? '';
+        if (text.isEmpty) throw const _EmptyResponse();
+        final data = _parseJson(text);
+
+        // 목록에 있는 역할만 남긴다 (띄어쓰기 무시)
+        String n(String s) => s.replaceAll(RegExp(r'\s+'), '');
+        final roles = <String>[];
+        for (final raw in (data['roles'] as List? ?? []).whereType<String>()) {
+          for (final option in roleOptions) {
+            if (n(option) == n(raw) && !roles.contains(option)) roles.add(option);
+          }
+        }
+        final titles = refs.map((t) => t.title).toSet();
+        String ref(Object? v) {
+          final t = (v as String?)?.trim() ?? '';
+          return titles.contains(t) ? t : '';
+        }
+
+        final result = TaskAnalysis(
+          roles: roles.take(3).toList(),
+          difficulty: ((data['difficulty'] as num?)?.toInt() ?? 2).clamp(1, 3).toInt(),
+          harderThan: ref(data['harderThan']),
+          easierThan: ref(data['easierThan']),
+          reason: (data['reason'] as String?)?.trim() ?? '',
+        );
+        debugPrint('업무 분석: 역할 ${result.roles}, 난이도 ${result.difficulty}');
+        _taskAnalysisCache[key] = result;
+        return result;
+      } catch (e) {
+        debugPrint('업무 분석 실패 (${_assistantModelNames[i]}): $e');
+        lastError = e;
+        final msg = e.toString();
+        if (msg.contains('prepayment') || msg.contains('credits are depleted')) break;
+      }
+    }
+    throw GeminiEvaluationException(_friendlyMessage(lastError), cause: lastError);
+  }
+
   /// 과제 AI 평가 (PDF만 가능)
   /// - pdfBytes: 과제물 PDF 파일
   /// - submissionVersion: 과제물 버전 (v1, v2…)
@@ -759,4 +882,30 @@ class AssistantReply {
 
   /// Gemini가 직접 쓴 답
   final String? text;
+}
+
+/// 업무 분석 결과 (AI 추천 받기)
+class TaskAnalysis {
+  const TaskAnalysis({
+    required this.roles,
+    required this.difficulty,
+    this.harderThan = '',
+    this.easierThan = '',
+    this.reason = '',
+  });
+
+  /// 필요한 역할 (팀원 선호 역할 중에서)
+  final List<String> roles;
+
+  /// 1 쉬움 · 2 보통 · 3 어려움
+  final int difficulty;
+
+  /// 새 업무보다 쉬운 비슷한 팀 업무 (없으면 빈 문자열)
+  final String harderThan;
+
+  /// 새 업무보다 어려운 비슷한 팀 업무 (없으면 빈 문자열)
+  final String easierThan;
+
+  /// 난이도 이유 한 문장
+  final String reason;
 }
