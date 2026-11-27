@@ -80,8 +80,10 @@ void main() {
     });
   });
 
-  group('담당자 추천 (10 AI 추천 받기)', () {
-    test('"데이터 시각화" 업무 → 선호 역할이 맞고 업무가 적은 팀원 B', () {
+  group('담당자 추천 (10 AI 추천 받기) — 역할 맞는 사람 중 업무가 가장 고르게 나뉘는 사람', () {
+    // 예시 업무는 난이도가 없어서 모두 보통(2)으로 계산
+    // 지금까지 맡은 업무량: 나 7개×2=14, B 4개×2=8, C 5개×2=10
+    test('보통 업무 → B가 맡으면 업무량 차이가 4로 가장 작다', () {
       final r = recommendAssignee(
         title: '데이터 시각화 초안',
         description: '',
@@ -90,11 +92,11 @@ void main() {
         tasks: tasks,
         events: events,
       )!;
+      // B: [14, 10, 10] → 4 / C: [14, 8, 12] → 6 / 나: [16, 8, 10] → 8
       expect(r.uid, 'b');
+      expect(r.candidates.map((c) => c.gap).toList(), [4, 6, 8]);
+      expect(r.reasons, contains('업무가 가장 고르게 나뉨'));
       expect(r.reasons, contains('선호 역할 "데이터 시각화"'));
-      expect(r.reasons, contains('남은 업무 부담이 가장 적음'));
-      // 점수표: 역할 50 + 부담 30 + 분배 20 = 100
-      expect(r.candidates.first.total, 100);
     });
 
     test('AI가 고른 역할(requiredRoles)이 있으면 업무 글에 단어가 없어도 맞춘다', () {
@@ -107,11 +109,34 @@ void main() {
         events: events,
         requiredRoles: ['데이터 시각화'],
       )!;
-      expect(r.uid, 'b');
       expect(r.candidates.first.matchedRoles, ['데이터 시각화']);
     });
 
-    test('마감날 개인 일정은 점수를 깎지 않고 경고로만 보여준다', () {
+    test('어려운 업무는 업무량이 가장 적어지는 쪽으로 간다', () {
+      // B의 남은 업무만 어려움(3), 나머지는 쉬움(1)
+      // 업무량: 나 7, B 2×3+2×1=8, C 5
+      final mixed = [
+        for (final t in tasks)
+          t.assigneeId == 'b' && !t.isDone
+              ? t.copyWith(difficulty: 3)
+              : t.copyWith(difficulty: 1),
+      ];
+      final r = recommendAssignee(
+        title: '최종 보고서 본문 작성',
+        description: '',
+        dueAt: null,
+        members: members,
+        tasks: mixed,
+        events: events,
+        requiredRoles: ['아무도 없는 역할'], // 역할이 맞는 사람이 없으면 고르게 나뉘는 기준만 본다
+        difficulty: 3,
+      )!;
+      // C: [7, 8, 8] → 1 / 나: [10, 8, 5] → 5 / B: [7, 11, 5] → 6
+      expect(r.uid, 'c');
+      expect(r.candidates.first.gap, 1);
+    });
+
+    test('마감날 개인 일정은 순서를 바꾸지 않고 경고로만 보여준다', () {
       // 10/20은 팀원 B 시험기간
       final r = recommendAssignee(
         title: '회의록 정리',
@@ -125,24 +150,30 @@ void main() {
       expect(b.warnings, contains('마감일에 개인 일정이 있어요'));
     });
 
-    test('난이도가 높은 업무를 많이 가진 사람은 부담 점수가 낮다', () {
-      final hard = [
+    test('선호 역할이 맞으면 업무가 조금 몰려도 1순위, 대신 경고를 붙인다', () {
+      // 업무량: 나 7, B 8, C 5 (B의 남은 업무만 어려움)
+      final mixed = [
         for (final t in tasks)
-          t.assigneeId == 'b' && !t.isDone ? t.copyWith(difficulty: 3) : t.copyWith(difficulty: 1),
+          t.assigneeId == 'b' && !t.isDone
+              ? t.copyWith(difficulty: 3)
+              : t.copyWith(difficulty: 1),
       ];
       final r = recommendAssignee(
-        title: '자료 정리',
+        title: '설문 결과 그래프 만들기',
         description: '',
         dueAt: null,
         members: members,
-        tasks: hard,
+        tasks: mixed,
         events: events,
+        requiredRoles: ['데이터 시각화'],
+        difficulty: 2,
       )!;
-      // 남은 업무 난이도 합: B 3×2=6 (가장 많음), 나 1×4=4, C 1×3=3
-      final b = r.candidates.firstWhere((c) => c.uid == 'b');
-      expect(b.load, 6);
-      expect(b.loadScore, 0);
-      expect(b.warnings, contains('남은 업무 부담이 팀에서 가장 커요'));
+      // B: [7, 10, 5] → 5 / C: [7, 8, 7] → 1 / 나: [9, 8, 5] → 4
+      expect(r.uid, 'b');
+      expect(r.minGap, 1);
+      expect(r.bestIsEven, isFalse);
+      expect(r.candidates.first.warnings, contains('업무가 한쪽으로 몰려요'));
+      expect(r.candidates[1].uid, 'c'); // 다음은 가장 고르게 나뉘는 C
     });
   });
 }

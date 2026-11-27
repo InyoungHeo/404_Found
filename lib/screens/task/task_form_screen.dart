@@ -17,8 +17,8 @@ import '../../widgets/widgets.dart';
 /// - 담당자 카드 3장 (팀원별 남은 업무 수 표시)
 /// - "AI 추천 받기":
 ///   1) Gemini가 필요한 역할과 난이도를 판단 (난이도는 팀의 다른 업무와 비교해서 제안)
-///   2) 담당자는 계산식(logic/task_logic.dart recommendAssignee)이 고른다
-///      역할 적합도 50 + 현재 업무 부담 30 + 누적 분배 균형 20, 상위 3명을 점수표로 보여줌
+///   2) 담당자는 계산(logic/task_logic.dart recommendAssignee)이 고른다
+///      선호 역할이 맞는 사람 중에서 맡았을 때 업무가 가장 고르게 나뉘는 사람 → 상위 3명을 보여줌
 ///   3) Gemini가 실패하면 업무 글의 단어로 역할을 찾는다
 /// - 난이도는 AI가 제안하고 사람이 확정한다 (쉬움 · 보통 · 어려움)
 /// - 저장하면 Firestore teams/{teamId}/tasks에 저장되고 팀원 화면에 실시간 반영
@@ -70,6 +70,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
 
   /// AI 분석 중
   bool _analyzing = false;
+
+  /// 마지막 추천에 쓴 역할 (난이도를 바꾸면 Gemini 없이 다시 계산할 때 쓴다)
+  List<String>? _lastRoles;
 
   final _gemini = GeminiService();
 
@@ -153,25 +156,32 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     }
     if (!mounted) return;
 
-    final result = recommendAssignee(
-      title: title,
-      description: _description.text,
-      dueAt: _dueAt,
-      members: members,
-      tasks: others,
-      events: TeamStore.events.value,
-      requiredRoles: roles,
-    );
-
     setState(() {
       _analyzing = false;
       _aiNote = note;
-      _requiredRoles = roles ?? result?.neededRoles ?? const [];
-      if (result != null) {
-        _recommendation = result;
-        _assigneeId = result.uid; // 추천한 사람을 미리 골라 둔다. 다른 사람을 눌러 바꿀 수 있다.
-      }
+      _lastRoles = roles;
+      _recalculate();
     });
+  }
+
+  /// 추천 다시 계산 (Gemini 없이). 난이도를 바꾸면 이 업무의 무게가 달라져서 순서가 바뀔 수 있다.
+  /// setState 안에서 부른다.
+  void _recalculate() {
+    final result = recommendAssignee(
+      title: _title.text.trim(),
+      description: _description.text,
+      dueAt: _dueAt,
+      members: TeamStore.members.value,
+      // 수정 중인 업무는 빼고 센다 (자기 자신 때문에 업무량이 늘지 않게)
+      tasks: TeamStore.tasks.value.where((t) => t.id != _original?.id).toList(),
+      events: TeamStore.events.value,
+      requiredRoles: _lastRoles,
+      difficulty: _difficulty ?? 2,
+    );
+    if (result == null) return;
+    _requiredRoles = _lastRoles ?? result.neededRoles;
+    _recommendation = result;
+    _assigneeId = result.uid; // 추천한 사람을 미리 골라 둔다. 다른 사람을 눌러 바꿀 수 있다.
   }
 
   /// 예: AI 제안: 보통 · "중간발표 PPT"보다 어렵고 "로그인 구현"보다 쉬워요
@@ -363,7 +373,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                 Text('난이도', style: label),
                 const SizedBox(width: 6),
                 Text(
-                  '· 팀의 다른 업무와 비교해서 정해요',
+                  '· 비워 두면 AI가 제안해요',
                   style: AppTextStyles.caption12.copyWith(
                     color: AppColors.textTertiary,
                   ),
@@ -381,6 +391,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                     onTap: () => setState(() {
                       _difficulty = d;
                       _difficultyTouched = true;
+                      // 이미 추천을 받았으면 바뀐 난이도로 다시 계산
+                      if (_recommendation != null) _recalculate();
                     }),
                   ),
               ],
@@ -590,7 +602,6 @@ class _RecommendationBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = TeamStore.memberName(recommendation.uid);
-    final reasons = recommendation.reasons;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -607,10 +618,8 @@ class _RecommendationBox extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 예: 팀원 B를 추천해요. 선호 역할 "데이터 시각화" · 남은 업무 부담이 가장 적음
                 Text(
-                  '$name${_objectParticle(name)} 추천해요.'
-                  '${reasons.isEmpty ? '' : ' ${reasons.join(' · ')}'}',
+                  _headline(name, recommendation),
                   style: AppTextStyles.caption13Medium,
                 ),
                 if (recommendation.neededRoles.isNotEmpty) ...[
@@ -622,10 +631,21 @@ class _RecommendationBox extends StatelessWidget {
                     ),
                   ),
                 ],
+                const SizedBox(height: 4),
+                Text(
+                  '업무량은 맡은 업무의 난이도를 더한 값이에요 (쉬움 1 · 보통 2 · 어려움 3)',
+                  style: AppTextStyles.caption12.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
                 const SizedBox(height: 8),
-                // 상위 3명 점수표 (역할 50 · 부담 30 · 분배 20)
+                // 상위 3명: 맡으면 업무가 얼마나 고르게 나뉘는지
                 for (var i = 0; i < recommendation.candidates.length && i < 3; i++)
-                  _CandidateRow(rank: i + 1, candidate: recommendation.candidates[i]),
+                  _CandidateRow(
+                    rank: i + 1,
+                    candidate: recommendation.candidates[i],
+                    best: recommendation.minGap,
+                  ),
                 const SizedBox(height: 4),
                 Text(
                   '추천은 참고용, 직접 고른 사람이 최종 담당자예요',
@@ -642,36 +662,71 @@ class _RecommendationBox extends StatelessWidget {
   }
 }
 
-/// 후보 한 줄: 1. 팀원 B 86점 / 역할 50 · 부담 22 · 분배 14 / ⚠ 경고
+/// 후보 한 줄
+/// 1. 박해림 · 가장 고르게 나뉘어요
+///    맡으면 업무량 0 → 2
+///    ⚠ 마감일에 개인 일정이 있어요
+/// (업무량은 "이 사람이 맡았다고 치면"의 값이라, 난이도를 바꾸면 화살표 뒤 숫자만 바뀐다)
 class _CandidateRow extends StatelessWidget {
-  const _CandidateRow({required this.rank, required this.candidate});
+  const _CandidateRow({
+    required this.rank,
+    required this.candidate,
+    required this.best,
+  });
 
   final int rank;
   final AssigneeCandidate candidate;
 
+  /// 1순위 후보의 차이 (비교 문구용)
+  final int best;
+
   @override
   Widget build(BuildContext context) {
     final c = candidate;
+    final evenness = c.gap == best
+        ? '가장 고르게 나뉘어요'
+        : c.gap - best <= 2
+        ? '비교적 고르게 나뉘어요'
+        : '업무가 한쪽으로 몰려요';
+    final uneven = c.gap - best > 2;
+    // ⚠ 기호만 빨간색
+    const warnMark = TextSpan(
+      text: '⚠ ',
+      style: TextStyle(color: AppColors.alert),
+    );
+    final after = c.loadsAfter[c.uid] ?? c.loadBefore;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '$rank. ${TeamStore.memberName(c.uid)} ${c.total}점',
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '$rank. ${TeamStore.memberName(c.uid)} · '),
+                if (uneven) warnMark,
+                TextSpan(text: evenness),
+              ],
+            ),
             style: AppTextStyles.caption13Medium,
           ),
           Text(
-            '역할 ${c.roleScore}/$recommendRoleWeight · '
-            '부담 ${c.loadScore}/$recommendLoadWeight · '
-            '분배 ${c.balanceScore}/$recommendBalanceWeight',
+            '맡으면 업무량 ${c.loadBefore} → $after',
             style: AppTextStyles.caption12.copyWith(
               color: AppColors.textSecondary,
             ),
           ),
-          for (final w in c.warnings)
+          if (c.matchedRoles.isNotEmpty)
             Text(
-              '⚠ $w',
+              '선호 역할 일치: ${c.matchedRoles.join(', ')}',
+              style: AppTextStyles.caption12.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          // "업무가 한쪽으로 몰려요"는 첫 줄 문구로 이미 보여준다
+          for (final w in c.warnings.where((w) => w != '업무가 한쪽으로 몰려요'))
+            Text.rich(
+              TextSpan(children: [warnMark, TextSpan(text: w)]),
               style: AppTextStyles.caption12.copyWith(
                 color: AppColors.textSecondary,
               ),
@@ -682,16 +737,26 @@ class _CandidateRow extends StatelessWidget {
   }
 }
 
-/// 이름 뒤에 붙일 "을/를".
-/// 마지막 글자가 받침 있는 한글이면 '을'(예: 상재 → 상재를, 지은 → 지은을), 그 밖에는 '를'.
-String _objectParticle(String name) {
-  if (name.isEmpty) return '를';
-
-  final code = name.codeUnitAt(name.length - 1);
-  const first = 0xAC00; // 한글 '가' ~ '힣'
-  const last = 0xD7A3;
-
-  if (code < first || code > last) return '를';
-
-  return (code - first) % 28 == 0 ? '를' : '을';
+/// 추천 첫 문장
+/// 이름 뒤에 "님"을 붙인다 (아래 후보 목록에는 붙이지 않는다)
+/// - 역할 맞음 + 가장 고르게: 박해림님이 선호 역할 "데이터 시각화"에 맞고, 맡으면 업무도 가장 고르게 나뉘어요.
+/// - 역할 맞음 + 비교적 고르게: 허인영님이 선호 역할 "프로그램 개발"에 맞고, 맡아도 업무가 비교적 고르게 나뉘어요.
+/// - 역할 맞음 + 몰림: 박해림님이 선호 역할 "데이터 시각화"에 맞아요. 다만 업무가 조금 몰릴 수 있어요. 2순위도 확인해 보세요.
+/// - 역할 맞는 사람 없음: 선호 역할이 맞는 사람이 없어서, 맡으면 업무가 가장 고르게 나뉘는 박해림님을 추천해요.
+String _headline(String name, AssigneeRecommendation r) {
+  final best = r.candidates.isEmpty ? null : r.candidates.first;
+  final roles = best?.matchedRoles ?? const <String>[];
+  final roleText = roles.map((x) => '"$x"').join(', ');
+  if (roles.isEmpty) {
+    return '선호 역할이 맞는 사람이 없어서, 맡으면 업무가 가장 고르게 나뉘는 $name님을 추천해요.';
+  }
+  final who = '$name님이';
+  final over = (best?.gap ?? r.minGap) - r.minGap;
+  if (over == 0) {
+    return '$who 선호 역할 $roleText에 맞고, 맡으면 업무도 가장 고르게 나뉘어요.';
+  }
+  if (over <= unevenGapMargin) {
+    return '$who 선호 역할 $roleText에 맞고, 맡아도 업무가 비교적 고르게 나뉘어요.';
+  }
+  return '$who 선호 역할 $roleText에 맞아요. 다만 업무가 조금 몰릴 수 있어요. 2순위도 확인해 보세요.';
 }

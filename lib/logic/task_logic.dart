@@ -145,52 +145,38 @@ bool hasPersonalEventOn(List<Event> events, String uid, DateTime day) =>
 
 // ───────────── 담당자 추천 (10 새 업무 "AI 추천 받기") ─────────────
 
-/// 추천 점수 배점 (합계 100). 화면에 점수표로 그대로 보여준다.
-const recommendRoleWeight = 50; // 역할 적합도
-const recommendLoadWeight = 30; // 현재 업무 부담 (남은 업무 난이도 합)
-const recommendBalanceWeight = 20; // 누적 분배 균형 (지금까지 맡은 업무 난이도 합)
-
-/// 후보 한 명의 점수표
+/// 후보 한 명: 이 사람이 맡았을 때 팀 업무가 얼마나 고르게 나뉘는지
 class AssigneeCandidate {
   const AssigneeCandidate({
     required this.uid,
-    required this.roleScore,
-    required this.loadScore,
-    required this.balanceScore,
+    required this.gap,
+    required this.loadBefore,
+    required this.loadsAfter,
     required this.matchedRoles,
     required this.remaining,
-    required this.load,
-    required this.cumulative,
     required this.warnings,
   });
 
   final String uid;
 
-  /// 역할 적합도 점수 (0~50)
-  final int roleScore;
+  /// 이 사람이 맡은 뒤 팀원 업무량(난이도 합)의 가장 많은 사람 − 가장 적은 사람.
+  /// 작을수록 업무가 고르게 나뉜다.
+  final int gap;
 
-  /// 현재 업무 부담 점수 (0~30, 부담이 적을수록 높음)
-  final int loadScore;
+  /// 이 사람의 지금 업무량 (난이도 합)
+  final int loadBefore;
 
-  /// 누적 분배 균형 점수 (0~20, 지금까지 적게 맡았을수록 높음)
-  final int balanceScore;
+  /// 이 사람이 맡은 뒤 팀원별 업무량 (uid → 난이도 합)
+  final Map<String, int> loadsAfter;
 
   /// 이 업무에 필요한 역할 중 이 사람의 선호 역할과 맞는 것
   final List<String> matchedRoles;
 
-  /// 남은 업무 수
+  /// 지금 남은 업무 수
   final int remaining;
 
-  /// 남은 업무 난이도 합
-  final int load;
-
-  /// 지금까지 맡은 업무 난이도 합 (완료 포함)
-  final int cumulative;
-
-  /// 점수에는 넣지 않고 화면에만 보여주는 주의 사항 (예: 마감일에 개인 일정)
+  /// 화면에만 보여주는 주의 사항 (예: 마감일에 개인 일정)
   final List<String> warnings;
-
-  int get total => roleScore + loadScore + balanceScore;
 }
 
 /// 담당자 추천 결과
@@ -200,30 +186,43 @@ class AssigneeRecommendation {
     required this.reasons,
     this.candidates = const [],
     this.neededRoles = const [],
+    this.minGap = 0,
   });
 
   /// 1순위로 추천한 팀원 uid
   final String uid;
 
-  /// 1순위 추천 이유 (예: 선호 역할 "데이터 시각화", 남은 업무 부담이 가장 적음)
+  /// 1순위 추천 이유 (예: 업무가 가장 고르게 나뉨, 선호 역할 "데이터 시각화")
   final List<String> reasons;
 
-  /// 점수 높은 순서의 후보 전체 (화면에는 상위 3명)
+  /// 추천 순서의 후보 전체 (화면에는 상위 3명)
   final List<AssigneeCandidate> candidates;
 
   /// 이 업무에 필요하다고 본 역할
   final List<String> neededRoles;
+
+  /// 후보 중 가장 작은 업무량 차이 (= 가장 고르게 나뉘는 경우)
+  final int minGap;
+
+  /// 1순위가 업무도 가장 고르게 나뉘는 사람인지
+  bool get bestIsEven => candidates.isNotEmpty && candidates.first.gap == minGap;
 }
 
-/// 업무에 맞는 담당자를 추천한다. (Gemini는 역할·난이도 판단만, 담당자는 이 계산식이 고른다)
+/// 업무가 가장 고르게 나뉘는 경우보다 이만큼 넘게 차이 나면 "한쪽으로 몰려요"로 본다
+const unevenGapMargin = 2;
+
+/// 업무에 맞는 담당자를 추천한다. (Gemini는 역할·난이도 판단만, 담당자는 이 계산이 고른다)
 ///
-/// 점수(100) = 역할 적합도 50 + 현재 업무 부담 30 + 누적 분배 균형 20
-/// - 역할 적합도: 필요한 역할 중 그 사람의 선호 역할과 맞는 비율
-///   (requiredRoles = AI가 고른 역할. 없으면 업무 글에 선호 역할 단어가 나오는지로 찾는다)
-/// - 현재 업무 부담: 남은 업무의 난이도 합. 팀에서 가장 적은 사람이 만점, 가장 많은 사람이 0점
-/// - 누적 분배 균형: 완료 포함 지금까지 맡은 업무의 난이도 합. 적게 맡은 사람일수록 높다
-/// - 마감일 개인 일정은 점수에 넣지 않고 경고로만 보여준다 (사람을 자동으로 빼지 않는다)
-/// - 점수가 같으면 남은 업무가 적은 사람
+/// 기준: 선호 역할이 맞는 사람 중에서, 맡았을 때 팀 업무가 가장 고르게 나뉘는 사람
+/// 1. 후보마다 이번 업무 난이도를 그 사람 업무량에 더해 본다.
+///    업무량 = 지금까지 맡은 업무(완료 포함)의 난이도 합 (쉬움 1 · 보통 2 · 어려움 3, 안 정한 업무는 보통)
+/// 2. 그때 팀에서 업무량이 가장 많은 사람 − 가장 적은 사람(gap)을 계산한다. 작을수록 고르게 나뉜다.
+/// 3. 순서: 선호 역할이 많이 맞는 사람 → gap이 작은 사람 → 남은 업무가 적은 사람
+///    (역할이 맞는 사람이 없으면 자연히 gap만으로 정해진다)
+/// 4. 가장 고르게 나뉘는 경우보다 gap이 unevenGapMargin 넘게 크면 "업무가 한쪽으로 몰려요" 경고
+///    (자동으로 다른 사람으로 바꾸지 않고, 사람이 보고 고르게 한다)
+/// - 필요한 역할: requiredRoles(AI가 고른 것), 없으면 업무 글에 나오는 선호 역할 단어
+/// - 마감일 개인 일정은 순서에 넣지 않고 경고로만 보여준다
 AssigneeRecommendation? recommendAssignee({
   required String title,
   required String description,
@@ -232,9 +231,11 @@ AssigneeRecommendation? recommendAssignee({
   required List<Task> tasks,
   required List<Event> events,
   List<String>? requiredRoles,
+  int difficulty = 2,
 }) {
   if (members.isEmpty) return null;
   final text = '$title $description';
+  final d = difficulty.clamp(1, 3).toInt();
 
   // 필요한 역할: AI가 고른 것 → 없으면 업무 글에 나오는 선호 역할 단어
   final needed = (requiredRoles != null && requiredRoles.isNotEmpty)
@@ -249,70 +250,70 @@ AssigneeRecommendation? recommendAssignee({
       .where((n) => m.preferredRoles.any((r) => _sameRole(r, n)))
       .toList();
 
-  int loadOf(String uid) => tasks
-      .where((t) => t.assigneeId == uid && !t.isDone)
-      .fold(0, (s, t) => s + t.difficultyOrDefault);
-  int cumulativeOf(String uid) => tasks
-      .where((t) => t.assigneeId == uid)
-      .fold(0, (s, t) => s + t.difficultyOrDefault);
-
-  final loads = {for (final m in members) m.uid: loadOf(m.uid)};
-  final cumulatives = {for (final m in members) m.uid: cumulativeOf(m.uid)};
-
-  // 적을수록 1, 많을수록 0 (모두 같으면 모두 1)
-  double lessIsBetter(Map<String, int> values, String uid) {
-    final list = values.values;
-    final min = list.reduce((a, b) => a < b ? a : b);
-    final max = list.reduce((a, b) => a > b ? a : b);
-    if (max == min) return 1;
-    return (max - values[uid]!) / (max - min);
-  }
-
-  final maxLoad = loads.values.reduce((a, b) => a > b ? a : b);
-  final minLoad = loads.values.reduce((a, b) => a < b ? a : b);
+  // 지금까지 맡은 업무량 (완료 포함 난이도 합)
+  final loads = {
+    for (final m in members)
+      m.uid: tasks
+          .where((t) => t.assigneeId == m.uid)
+          .fold<int>(0, (s, t) => s + t.difficultyOrDefault),
+  };
 
   final candidates = [
     for (final m in members)
       () {
-        final roles = matched(m);
-        final roleRatio = needed.isEmpty ? 0.5 : roles.length / needed.length;
+        final after = {...loads, m.uid: loads[m.uid]! + d};
+        final values = after.values;
+        final max = values.reduce((a, b) => a > b ? a : b);
+        final min = values.reduce((a, b) => a < b ? a : b);
         return AssigneeCandidate(
           uid: m.uid,
-          roleScore: (recommendRoleWeight * roleRatio).round(),
-          loadScore: (recommendLoadWeight * lessIsBetter(loads, m.uid)).round(),
-          balanceScore:
-              (recommendBalanceWeight * lessIsBetter(cumulatives, m.uid)).round(),
-          matchedRoles: roles,
+          gap: max - min,
+          loadBefore: loads[m.uid]!,
+          loadsAfter: after,
+          matchedRoles: matched(m),
           remaining: remainingCount(tasks, m.uid),
-          load: loads[m.uid]!,
-          cumulative: cumulatives[m.uid]!,
           warnings: [
             if (dueAt != null && hasPersonalEventOn(events, m.uid, dueAt))
               '마감일에 개인 일정이 있어요',
-            if (maxLoad > minLoad && loads[m.uid] == maxLoad)
-              '남은 업무 부담이 팀에서 가장 커요',
           ],
         );
       }(),
+  ];
+
+  // 가장 고르게 나뉘는 경우보다 많이 몰리면 경고를 붙인다
+  final minGap = candidates.map((c) => c.gap).reduce((a, b) => a < b ? a : b);
+  final checked = [
+    for (final c in candidates)
+      c.gap - minGap > unevenGapMargin
+          ? AssigneeCandidate(
+              uid: c.uid,
+              gap: c.gap,
+              loadBefore: c.loadBefore,
+              loadsAfter: c.loadsAfter,
+              matchedRoles: c.matchedRoles,
+              remaining: c.remaining,
+              warnings: ['업무가 한쪽으로 몰려요', ...c.warnings],
+            )
+          : c,
   ]..sort((a, b) {
-      final byTotal = b.total.compareTo(a.total);
-      if (byTotal != 0) return byTotal;
-      final byRemaining = a.remaining.compareTo(b.remaining);
-      if (byRemaining != 0) return byRemaining;
-      return a.load.compareTo(b.load);
+      final byRole = b.matchedRoles.length.compareTo(a.matchedRoles.length);
+      if (byRole != 0) return byRole;
+      final byGap = a.gap.compareTo(b.gap);
+      if (byGap != 0) return byGap;
+      return a.remaining.compareTo(b.remaining);
     });
 
-  final best = candidates.first;
+  final best = checked.first;
   final reasons = <String>[
     for (final role in best.matchedRoles) '선호 역할 "$role"',
-    if (best.loadScore == recommendLoadWeight) '남은 업무 부담이 가장 적음',
-    if (best.balanceScore == recommendBalanceWeight) '지금까지 맡은 업무량이 가장 적음',
+    if (best.gap == minGap) '업무가 가장 고르게 나뉨',
   ];
   return AssigneeRecommendation(
     uid: best.uid,
     reasons: reasons,
-    candidates: candidates,
+    candidates: checked,
     neededRoles: needed,
+    minGap: minGap,
   );
 }
 
