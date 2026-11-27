@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -5,6 +8,7 @@ import '../../data/team_store.dart';
 import '../../logic/evaluation_logic.dart';
 import '../../models/models.dart';
 import '../../router/routes.dart';
+import '../../services/gemini_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -50,10 +54,35 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
     super.dispose();
   }
 
-  /// 과제물 올리기 / 새 버전 올리기
-  void _upload() {
+  /// 과제물 올리기 / 새 버전 올리기: 휴대폰에서 PDF를 고른다
+  Future<void> _upload() async {
+    // file_picker 12 이상: FilePicker.pickFile()로 한 개를 고르고, 내용은 readAsBytes()로 읽는다
+    PlatformFile? file;
+    Uint8List? bytes;
+    try {
+      file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+      );
+      if (file != null) bytes = await file.readAsBytes(); // 파일 내용 (AI 평가에 보냄)
+    } catch (_) {
+      _snack('파일을 열지 못했어요. 다시 골라 주세요.');
+      return;
+    }
+    if (file == null || bytes == null) return; // 고르지 않고 닫음
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      _snack('PDF 파일만 올릴 수 있어요.');
+      return;
+    }
+    if (bytes.length > GeminiService.maxPdfBytes) {
+      final mb = (bytes.length / 1024 / 1024).toStringAsFixed(1);
+      _snack('PDF가 너무 커요 ($mb MB). 14MB 이하로 올려 주세요.');
+      return;
+    }
+    if (!mounted) return;
+
     final first = TeamStore.submissionsOf(_taskId).isEmpty;
-    final added = TeamStore.addSubmission(_taskId);
+    final added = TeamStore.addSubmission(_taskId, fileName: file.name, bytes: bytes);
     setState(() {
       _justUploadedFirst = first;
       _selectedVersion = null; // 최신(방금 올린 것)으로
@@ -577,12 +606,12 @@ class _PostCard extends StatelessWidget {
                     label: 'AI 평가 받기',
                     icon: Icons.auto_awesome_outlined,
                     expand: true,
-                    // 누르면 바로 평가가 시작된다 (14 AI 평가 중)
-                    onPressed: () => context.push(Routes.evaluate(taskId, version: submission.version)),
+                    // 과제 유형을 고르면 바로 평가가 시작된다 (14 AI 평가 중)
+                    onPressed: () => _startAiEvaluation(context, taskId, submission.version),
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    '평가가 끝나면 알림으로 알려드려요. 앱을 닫아도 괜찮아요.',
+                    '평가는 1분 정도 걸려요. 끝날 때까지 앱을 닫지 말아 주세요.',
                     textAlign: TextAlign.center,
                     style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
                   ),
@@ -590,6 +619,60 @@ class _PostCard extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// "AI 평가 받기": 과제 유형을 고르고 → 14 AI 평가 중으로
+/// 한 번 고른 유형은 기억해서 다음에 미리 선택돼 있다.
+Future<void> _startAiEvaluation(BuildContext context, String taskId, int version) async {
+  final chosen = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _TaskTypeSheet(selected: TeamStore.taskTypes[taskId]),
+  );
+  if (chosen == null || !context.mounted) return;
+  TeamStore.taskTypes[taskId] = chosen;
+  context.push(Routes.evaluate(taskId, version: version));
+}
+
+/// 과제 유형 고르기 (AI 평가 받기 누를 때 아래에서 올라오는 창)
+class _TaskTypeSheet extends StatelessWidget {
+  const _TaskTypeSheet({this.selected});
+
+  /// 지난번에 고른 유형 (없으면 null)
+  final String? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 0, AppSpacing.screenH, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('과제 유형을 골라 주세요', style: AppTextStyles.heading16),
+            const SizedBox(height: 4),
+            Text(
+              '유형에 맞는 기준으로 평가해요',
+              style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            for (final type in GeminiService.taskTypes)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                title: Text(type, style: AppTextStyles.body14Medium),
+                trailing: type == selected
+                    ? const Icon(Icons.check_rounded, color: AppColors.secondary)
+                    : null,
+                onTap: () => Navigator.of(context).pop(type),
+              ),
+          ],
+        ),
       ),
     );
   }

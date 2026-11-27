@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -420,26 +421,39 @@ class TeamStore {
 
   // ───────────── 과제물 · 피드백 · 평가 (12~15) — 아직 앱 메모리 ─────────────
 
+  /// 올린 PDF 파일 내용 (과제물 id → 파일). 14 AI 평가 중에서 Gemini에 보낸다.
+  /// ⚠️ 앱을 끄면 사라진다.
+  /// TODO(Firebase 연결 후): Firebase Storage에 올리고 storagePath로 내려받는다.
+  static final Map<String, Uint8List> _submissionFiles = {};
+
+  /// 그 과제물의 PDF 파일 내용 (예시로 들어 있는 과제물이면 null)
+  static Uint8List? submissionFile(String submissionId) => _submissionFiles[submissionId];
+
+  /// 업무별로 마지막에 고른 과제 유형 ("AI 평가 받기"를 누를 때 고른다)
+  /// TODO(Firebase 연결 후): 업무(Task)에 저장한다.
+  static final Map<String, String> taskTypes = {};
+
   /// 과제물 올리기 (12 "과제물 올리기", 12-2 "새 버전 올리기")
   ///
-  /// ⚠️ 지금은 실제 파일을 고르지 않고 예시 PDF 정보만 만든다.
-  /// TODO(Firebase 연결 후): file_picker로 PDF를 고르고 → GeminiService로 평가하고
-  ///   → 과제물 정보를 Firestore(teams/{teamId}/tasks/{taskId}/submissions)에 저장한다.
-  static Submission addSubmission(String taskId) {
+  /// 과제물 화면에서 file_picker로 고른 PDF(fileName, bytes)를 받는다.
+  /// 파일 없이 부르면 예전처럼 예시 PDF 정보만 만든다.
+  /// TODO(Firebase 연결 후): Firebase Storage에 올리고
+  ///   → 받은 저장 위치(storagePath)로 이 정보를 Firestore에 저장한다.
+  static Submission addSubmission(String taskId, {String? fileName, Uint8List? bytes}) {
     final list = submissionsOf(taskId);
     final version = list.isEmpty ? 1 : list.last.version + 1;
 
     final submission = Submission(
       id: 'sub-${DateTime.now().microsecondsSinceEpoch}',
       version: version,
-      fileName: version == 1 ? '보고서.pdf' : '보고서_v$version.pdf',
+      fileName: fileName ?? (version == 1 ? '보고서.pdf' : '보고서_v$version.pdf'),
       storagePath: 'teams/${team.value.id}/tasks/$taskId/v$version.pdf',
       uploadedBy: myUid,
-      sizeBytes: 2400000,
-      pageCount: 9,
+      sizeBytes: bytes?.length ?? 2400000,
+      pageCount: bytes == null ? 9 : null, // 실제 파일은 쪽수를 아직 모른다
       uploadedAt: now,
     );
-
+    if (bytes != null) _submissionFiles[submission.id] = bytes;
     submissions.value = {
       ...submissions.value,
       taskId: [...list, submission],
