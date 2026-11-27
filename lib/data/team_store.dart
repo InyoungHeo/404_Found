@@ -403,11 +403,14 @@ class TeamStore {
   }
 
   /// 업무의 피드백 댓글 (최신순)
-  static List<FeedbackComment> commentsOf(String taskId) =>
-      [...?comments.value[taskId]]..sort(
-        (a, b) =>
-            (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
+  /// 방금 쓴 댓글은 서버 시각이 오기 전까지 createdAt이 비어 있어서 "지금"으로 본다
+  /// (비어 있는 값을 아주 옛날로 보면 잠깐 맨 아래에 보였다가 위로 튀어 오른다).
+  static List<FeedbackComment> commentsOf(String taskId) {
+    final justNow = DateTime.now();
+    return [...?comments.value[taskId]]..sort(
+        (a, b) => (b.createdAt ?? justNow).compareTo(a.createdAt ?? justNow),
       );
+  }
 
   /// 아직 처리 안 한 AI 제안 중 첫 번째 (없으면 null)
   static AiSuggestion? get pendingSuggestion {
