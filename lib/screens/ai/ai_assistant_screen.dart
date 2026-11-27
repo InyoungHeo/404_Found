@@ -8,6 +8,7 @@ import '../../logic/schedule_logic.dart';
 import '../../logic/task_logic.dart';
 import '../../models/models.dart';
 import '../../router/routes.dart';
+import '../../services/gemini_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -19,9 +20,12 @@ import '../../widgets/widgets.dart';
 /// 채팅 화면. 빠른 버튼(회의 잡기 · 역할 추천 · 진행 현황 요약) + 직접 입력.
 /// 바꾸기 전엔 항상 확인을 받는다 (회의는 "①로 팀 일정 추가"를 눌러야 추가됨).
 ///
-/// ⚠️ 지금은 요청 글에서 낱말을 보고 정해진 답을 만든다 (회의·시간 → 회의 잡기 등).
-/// TODO(Firebase 연결 후): Cloud Function으로 Gemini에게 물어보고,
-///   Gemini가 고른 기능(회의 잡기 등)을 앱이 실행하는 방식으로 바꾼다.
+/// 답 만드는 방식 (Gemini Function Calling)
+/// - 빠른 버튼: Gemini 없이 바로 실행 (빠르고 항상 같은 결과, 하루 한도도 안 씀)
+/// - 직접 입력: Gemini가 앱 기능(회의 잡기 · 역할 추천 · 진행 현황 요약) 중 하나를 고르면
+///   앱의 기존 로직이 실행한다. 기능에 없는 질문은 팀 업무 정보를 참고해 Gemini가 글로 답한다.
+/// - Gemini가 실패하면(한도 초과·네트워크 등) 낱말 규칙으로 대신 답한다.
+/// - 팀원 개인 일정은 Gemini에 보내지 않는다.
 class AiAssistantScreen extends StatefulWidget {
   const AiAssistantScreen({super.key, this.ask});
 
@@ -50,11 +54,12 @@ class _Message {
 }
 
 /// AI 답 종류
-enum _Kind { text, meeting, summary, role }
+enum _Kind { text, meeting, summary, role, loading }
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  final _focus = FocusNode();
   final List<_Message> _messages = [
     _Message.ai('무엇을 도와드릴까요?\n회의 시간 찾기, 역할 추천, 진행 현황 요약을 할 수 있어요.'),
   ];
@@ -64,6 +69,33 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
   /// 이미 팀 일정으로 추가한 회의 말풍선
   final Set<int> _added = {};
+
+  /// Gemini 답을 기다리는 중
+  bool _thinking = false;
+
+  final _gemini = GeminiService();
+
+  /// 이 문장들은 뜻이 분명해서 Gemini 없이 바로 실행한다 (띄어쓰기·문장부호 무시, 완전히 같을 때만)
+  static const _exactActions = <String, String>{
+    '다음주에다같이되는시간으로회의잡아줘': 'find_meeting_slots',
+    '회의잡아줘': 'find_meeting_slots',
+    '회의시간찾아줘': 'find_meeting_slots',
+    '회의시간추천해줘': 'find_meeting_slots',
+    '역할추천해줘': 'recommend_roles',
+    '역할분배해줘': 'recommend_roles',
+    '진행현황요약해줘': 'summarize_progress',
+    '진행현황알려줘': 'summarize_progress',
+  };
+
+  /// 같은 질문 + 같은 팀 정보면 Gemini를 다시 부르지 않고 저장한 답을 쓴다 (앱을 끄면 사라짐)
+  static final Map<String, AssistantReply> _cache = {};
+
+  /// 크레딧 부족처럼 다시 해도 안 되는 오류가 나면, 앱을 다시 켤 때까지 Gemini를 부르지 않는다
+  static String? _aiDownReason;
+
+  /// 띄어쓰기·문장부호를 지운 글 (같은 문장인지 비교용)
+  static String _normalize(String text) =>
+      text.replaceAll(RegExp(r'[\s?!.,~·]'), '');
 
   @override
   void initState() {
@@ -83,6 +115,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   @override
   void dispose() {
     _input.dispose();
+    _focus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -108,39 +141,224 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     });
   }
 
-  /// 내 말을 올리고 AI 답을 붙인다
-  void _send(String text) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
+  /// 빠른 버튼: Gemini 없이 바로 답한다
+  void _sendQuick(String prompt) {
+    if (_thinking) return;
     setState(() {
-      _messages.add(_Message.user(trimmed));
-      _messages.add(_answer(trimmed));
+      _messages.add(_Message.user(prompt));
+      _messages.add(_answer(prompt));
     });
-    _input.clear();
-    _scrollToEnd(); // 맨 아래로
+    _scrollToEnd();
   }
 
-  /// 요청 글을 보고 답 만들기 (임시 규칙)
-  _Message _answer(String text) {
-    if (_has(text, ['회의', '시간', '미팅', '일정'])) {
-      final slots = findMeetingSlots(TeamStore.events.value, TeamStore.today);
-      if (slots.isEmpty) {
-        return _Message.ai('다음 주에는 모두 비어 있는 시간을 찾지 못했어요. 일정 탭에서 직접 골라 주세요.');
+  /// 직접 입력: 내 말을 올리고 Gemini에게 묻는다
+  Future<void> _send(String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || _thinking) return;
+    // Gemini에 보낼 최근 대화 (방금 쓴 말 제외, 글 답만)
+    final history = [
+      for (final m in _messages.where((m) => m.kind == _Kind.text))
+        (fromUser: m.fromUser, text: m.text),
+    ];
+    final recent = history.length > 6
+        ? history.sublist(history.length - 6)
+        : history;
+
+    setState(() {
+      _thinking = true;
+      _messages.add(_Message.user(trimmed));
+      _messages.add(_Message.ai('', kind: _Kind.loading));
+    });
+    final index = _messages.length - 1; // 답이 들어갈 자리
+    _input.clear();
+    _scrollToEnd(); // 맨 아래로
+
+    _Message reply;
+    try {
+      reply = await _reply(trimmed, recent);
+    } catch (e) {
+      // 어떤 오류가 나도 "생각하는 중"에 멈춰 있지 않게 한다
+      debugPrint('AI 도우미 답 만들기 오류: $e');
+      reply = _Message.ai('답을 만들지 못했어요. 다시 보내 주세요.');
+    }
+    if (!mounted) return;
+    setState(() {
+      _messages[index] = reply;
+      _thinking = false;
+    });
+    _focus.requestFocus(); // 바로 다음 질문을 쓸 수 있게
+    _scrollToEnd();
+  }
+
+  /// 직접 입력에 대한 답 만들기
+  /// 1) 뜻이 분명한 정해진 문장 → 바로 실행  2) 같은 질문을 했으면 저장한 답
+  /// 3) Gemini에게 묻기  4) 실패하면 낱말 규칙
+  Future<_Message> _reply(
+    String text,
+    List<({bool fromUser, String text})> recent,
+  ) async {
+    final key = _normalize(text);
+    final exact = _exactActions[key];
+    if (exact != null) return _runAction(exact);
+
+    if (_aiDownReason != null) {
+      return _answer(text, aiFailedReason: _aiDownReason);
+    }
+
+    final context = _teamContext();
+    final cacheKey = '$key|${context.hashCode}';
+    final cached = _cache[cacheKey];
+    if (cached != null) return _fromReply(cached);
+
+    try {
+      final r = await _gemini.assist(
+        message: text,
+        teamContext: context,
+        history: recent,
+      );
+      _cache[cacheKey] = r;
+      return _fromReply(r);
+    } catch (e) {
+      debugPrint('AI 도우미 오류, 낱말 규칙으로 대신 답함: $e');
+      final reason = e is GeminiEvaluationException ? e.message : '$e';
+      if (reason.contains('크레딧') || reason.contains('앱 인증')) {
+        _aiDownReason = reason; // 다시 해도 안 되는 오류
       }
-      return _Message.ai(
-        '팀원 모두의 일정을 피해 후보 ${slots.length}개를 찾았어요.',
-        kind: _Kind.meeting,
-        slots: slots,
+      return _answer(text, aiFailedReason: reason);
+    }
+  }
+
+  _Message _fromReply(AssistantReply r) =>
+      r.action != null ? _runAction(r.action!) : _Message.ai(r.text ?? '');
+
+  /// Gemini가 고른 기능을 앱이 실행한다
+  _Message _runAction(String action) => switch (action) {
+    'find_meeting_slots' => _meetingMessage(),
+    'recommend_roles' => _Message.ai('', kind: _Kind.role),
+    'summarize_progress' => _Message.ai('', kind: _Kind.summary),
+    _ => _Message.ai('아직 이 요청은 도와드리기 어려워요. 아래 버튼으로 물어봐 주세요.'),
+  };
+
+  /// 회의 시간 후보 찾기 (다음 주, 팀원 모두 빈 시간)
+  _Message _meetingMessage() {
+    final slots = findMeetingSlots(TeamStore.events.value, TeamStore.today);
+    if (slots.isEmpty) {
+      return _Message.ai('다음 주에는 모두 비어 있는 시간을 찾지 못했어요. 일정 탭에서 직접 골라 주세요.');
+    }
+    return _Message.ai(
+      '팀원 모두의 일정을 피해 후보 ${slots.length}개를 찾았어요.',
+      kind: _Kind.meeting,
+      slots: slots,
+    );
+  }
+
+  /// Gemini에 보낼 팀 정보
+  /// 사용자가 물을 만한 것(내 업무, 마감, 팀원 업무, AI 점수, 피드백, 팀 일정)에 답할 수 있게 담는다.
+  /// 팀원 개인 일정·시간표는 보내지 않는다 (팀 일정만).
+  String _teamContext() {
+    final today = dateOnly(TeamStore.today);
+    final team = TeamStore.team.value;
+    final tasks = TeamStore.tasks.value;
+    final members = TeamStore.members.value;
+    final me = TeamStore.myUid;
+    String day(DateTime d) => formatMonthDayWeekday(d);
+    String cut(String t, int n) {
+      final one = t.replaceAll(RegExp(r'\s+'), ' ').trim();
+      return one.length > n ? '${one.substring(0, n)}…' : one;
+    }
+
+    final lines = <String>[
+      '오늘: ${day(today)}',
+      '팀: ${team.name}'
+          '${team.course == null || team.course!.isEmpty ? '' : ' (과목: ${team.course})'}'
+          '${team.finalDueAt == null ? '' : ' / 최종 마감 ${day(team.finalDueAt!)}'}',
+      '나: ${TeamStore.memberName(me)}',
+      '',
+      '팀원:',
+      for (final m in members)
+        '· ${m.name}${m.uid == me ? '(나)' : ''}'
+            '${m.uid == team.ownerId ? ' [팀장]' : ''}'
+            ' / 선호 역할: ${m.preferredRoles.isEmpty ? '없음' : m.preferredRoles.join(', ')}'
+            ' / 남은 업무 ${remainingCount(tasks, m.uid)}개',
+      '',
+      '업무 (마감 빠른 순, 최대 40개):',
+    ];
+
+    final sorted = [...tasks]..sort((a, b) => a.dueAt.compareTo(b.dueAt));
+    for (final t in sorted.take(40)) {
+      final state = t.isDone
+          ? '완료'
+          : t.dueAt.isBefore(today)
+          ? '마감 지남'
+          : '진행 중';
+      final subs = TeamStore.submissionsOf(t.id);
+      final ev = TeamStore.latestEvaluation(t.id);
+      final open = unresolvedCount(TeamStore.commentsOf(t.id));
+      final parts = <String>[
+        t.title,
+        '담당 ${TeamStore.memberName(t.assigneeId)}${t.assigneeId == me ? '(나)' : ''}',
+        '마감 ${day(t.dueAt)}',
+        state,
+        subs.isEmpty ? '과제물 없음' : '과제물 v${subs.last.version}',
+        if (ev != null) 'AI 평가 ${ev.totalScore}점',
+        if (open > 0) '미해결 피드백 $open건',
+        if (t.description.trim().isNotEmpty) '설명: ${cut(t.description, 60)}',
+      ];
+      lines.add('· ${parts.join(' / ')}');
+    }
+    if (tasks.isEmpty) lines.add('· 아직 업무가 없어요');
+
+    // 팀 일정만 (개인 일정 제외), 오늘부터 2주
+    final until = today.add(const Duration(days: 14));
+    final teamEvents = TeamStore.events.value
+        .where(
+          (e) =>
+              e.type == EventType.team &&
+              !e.startAt.isBefore(today) &&
+              e.startAt.isBefore(until),
+        )
+        .toList()
+      ..sort((a, b) => a.startAt.compareTo(b.startAt));
+    lines
+      ..add('')
+      ..add('팀 일정 (오늘부터 2주):');
+    for (final e in teamEvents.take(15)) {
+      lines.add(
+        '· ${e.title} / ${e.allDay ? day(e.startAt) : formatMonthDayWeekdayTime(e.startAt)}'
+        '${e.location == null || e.location!.isEmpty ? '' : ' / 장소 ${e.location}'}',
       );
     }
-    if (_has(text, ['역할', '추천', '분배', '몰'])) {
+    if (teamEvents.isEmpty) lines.add('· 잡힌 팀 일정이 없어요');
+
+    return lines.join('\n');
+  }
+
+  /// 요청 글을 보고 답 만들기 (빠른 버튼 · Gemini 실패 시 쓰는 낱말 규칙)
+  _Message _answer(String text, {String? aiFailedReason}) {
+    // "회의 취소해줘"처럼 바꾸거나 없애는 요청은 낱말만 보고 카드를 띄우면 틀린 답이 된다
+    final isChange = _has(text, [
+      '취소', '삭제', '지워', '빼', '말고', '바꿔', '변경', '수정', '옮겨', '미뤄',
+    ]);
+    if (isChange) {
+      return _Message.ai(
+        aiFailedReason != null
+            ? 'AI에게 묻지 못했어요.\n이유: $aiFailedReason\n일정·업무를 바꾸거나 지우는 건 일정 탭이나 업무 화면에서 직접 할 수 있어요.'
+            : '일정·업무를 바꾸거나 지우는 건 일정 탭이나 업무 화면에서 직접 할 수 있어요.',
+      );
+    }
+    if (_has(text, ['회의', '시간', '미팅', '일정'])) {
+      return _meetingMessage();
+    }
+    if (_has(text, ['역할', '추천', '분배', '몰', '맡', '담당'])) {
       return _Message.ai('', kind: _Kind.role);
     }
     if (_has(text, ['요약', '현황', '진행', '지표'])) {
       return _Message.ai('', kind: _Kind.summary);
     }
     return _Message.ai(
-      '아직 이 요청은 이해하지 못했어요. 아래 버튼으로 물어봐 주세요.\n(AI를 연결하면 자유롭게 대화할 수 있어요)',
+      aiFailedReason != null
+          ? 'AI에게 묻지 못했어요.\n이유: $aiFailedReason\n아래 버튼은 AI 없이도 쓸 수 있어요.'
+          : '아직 이 요청은 이해하지 못했어요. 아래 버튼으로 물어봐 주세요.',
     );
   }
 
@@ -246,7 +464,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     AppChip(
                       label: label,
                       selected: false,
-                      onTap: () => _send(prompt),
+                      onTap: () => _sendQuick(prompt),
                     ),
                     const SizedBox(width: 8),
                   ],
@@ -267,6 +485,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     child: TextField(
                       controller: _input,
                       style: AppTextStyles.body15,
+                      focusNode: _focus,
                       textInputAction: TextInputAction.send,
                       onSubmitted: _send,
                       decoration: const InputDecoration(hintText: 'AI에게 요청하기'),
@@ -274,11 +493,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   ),
                   const SizedBox(width: 8),
                   Material(
-                    color: AppColors.primary,
+                    color: _thinking ? AppColors.border : AppColors.primary,
                     borderRadius: BorderRadius.circular(AppRadius.input),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => _send(_input.text),
+                      onTap: _thinking ? null : () => _send(_input.text),
                       child: const SizedBox(
                         width: 48,
                         height: 48,
@@ -313,6 +532,21 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       ),
       _Kind.summary => const _SummaryAnswer(),
       _Kind.role => const _RoleAnswer(),
+      _Kind.loading => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '생각하는 중이에요…',
+            style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
+          ),
+        ],
+      ),
     };
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

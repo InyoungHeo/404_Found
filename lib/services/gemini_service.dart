@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/evaluation.dart';
 
@@ -88,6 +89,9 @@ class GeminiService {
     _buildEvaluationModel(_fallbackModelName), // 예비 모델도 바쁘면 조금 기다렸다 한 번 더
   ];
 
+  /// 위 _evaluationModels와 같은 순서의 모델 이름 (터미널 기록용)
+  static const _evaluationModelNames = [_modelName, _fallbackModelName, _fallbackModelName];
+
   /// 간단한 질문 (테스트용) - 기본 모델이 바쁘면 예비 모델로
   Future<String> ask(String prompt) async {
     try {
@@ -98,6 +102,158 @@ class GeminiService {
       final r = await _fallbackChatModel.generateContent([Content.text(prompt)]);
       return r.text ?? '응답 없음';
     }
+  }
+
+  // ───────────────── AI 도우미 (Function Calling) ─────────────────
+
+  /// AI 도우미가 고를 수 있는 앱 기능 이름 (실제 실행은 앱이 한다)
+  static const assistantActions = <String>[
+    'find_meeting_slots',
+    'recommend_roles',
+    'summarize_progress',
+  ];
+
+  /// Gemini에게 알려주는 앱 기능 목록
+  /// Gemini는 사용자 글을 읽고 이 중 하나를 고르기만 하고, 실행은 앱의 기존 로직이 한다.
+  static final List<Tool> _assistantTools = [
+    Tool.functionDeclarations([
+      FunctionDeclaration(
+        'find_meeting_slots',
+        '팀원 모두의 일정을 피해 다음 주 회의 시간 후보를 찾는다. '
+            '회의·모임·미팅 시간을 잡아 달라거나, 다 같이 되는 시간을 물을 때 쓴다.',
+        parameters: {'reason': Schema.string(description: '사용자 요청을 한 줄로 요약')},
+        optionalParameters: ['reason'],
+      ),
+      FunctionDeclaration(
+        'recommend_roles',
+        '팀원별 남은 업무 수를 보여주고 업무가 몰린 사람이 있으면 역할 조정을 제안한다. '
+            '역할 분배, 누가 뭘 맡을지, 업무가 한 사람에게 몰렸는지 물을 때 쓴다.',
+        parameters: {'reason': Schema.string(description: '사용자 요청을 한 줄로 요약')},
+        optionalParameters: ['reason'],
+      ),
+      FunctionDeclaration(
+        'summarize_progress',
+        '팀 진행 현황(마감 준수율, AI 평가 점수, 미해결 피드백, 이번 주 마감 수)을 요약한다. '
+            '어디까지 했는지, 진행 상황, 지표를 물을 때 쓴다.',
+        parameters: {'reason': Schema.string(description: '사용자 요청을 한 줄로 요약')},
+        optionalParameters: ['reason'],
+      ),
+    ]),
+  ];
+
+  static const _assistantRule = '''
+너는 대학생 팀 프로젝트 관리 앱 "TeamA+"의 AI 도우미야.
+- 회의 시간 찾기, 역할·업무 분배 추천, 진행 현황 요약 요청이면 알맞은 함수를 호출해. 이 세 가지는 직접 답을 지어내지 마.
+- 그 밖의 질문은 [지금 팀 정보]만 근거로 답해. 정보에 없는 내용은 모른다고 말하고 지어내지 마. 이런 질문에 답할 수 있어:
+  · 내 업무·마감: "이번 주 내 마감 뭐야?", "내가 할 거 뭐 남았어?" → (나) 표시된 업무에서 찾아
+  · 팀원 업무: "OO는 뭐 맡았어?", "마감 지난 업무 있어?", "누가 제일 바빠?"
+  · AI 평가·피드백: "AI 점수 낮은 업무 있어?", "과제물 안 올린 업무 뭐야?", "미해결 피드백 있어?"
+  · 팀 일정: "다음 팀 회의 언제야?", "이번 주 팀 일정 알려줘" (팀 일정만 알 수 있고, 팀원 개인 일정은 몰라)
+  · 앱 사용법: 아래 [앱 사용법]으로 어느 탭·화면에서 하는지 안내해
+  · 과제 진행: 목차와 핵심 구성 잡기
+- "이번 주"는 오늘이 속한 월요일~일요일, "다음 주"는 그다음 월요일~일요일로 계산해. 날짜는 "11월 28일(금)"처럼 써.
+- 업무 목록을 답할 때는 마감 빠른 순으로 최대 5개까지 "· 업무 이름 (담당, 마감)" 형식으로 써.
+- 일정 추가, 업무 수정·삭제처럼 앱 데이터를 바꾸는 일은 네가 직접 하지 않아. 어느 화면에서 하면 되는지 안내해.
+- 과제 내용은 목차와 핵심 구성까지만 도와줘. 본문·문장을 대신 써 주거나, 내용을 정리·요약해 주거나, 문장을 다듬어 주지 마.
+- 할 수 없는 요청(파일 만들기, 본문 작성, 문장 다듬기, 내용 정리 등)은 아래 2줄 그대로 답하고 다른 말은 덧붙이지 마.
+  첫 줄: "죄송하지만 (요청한 일)은 제가 할 수 있는 부분이 아니에요."
+  둘째 줄: "대신 목차나 핵심 구성 정도는 도와드릴 수 있어요."
+  예시: "죄송하지만 파일을 직접 만드는 건 제가 할 수 있는 부분이 아니에요.\n대신 목차나 핵심 구성 정도는 도와드릴 수 있어요."
+- 앱 데이터 변경(일정 추가·취소, 업무 수정·삭제 등) 요청은 첫 줄은 같게 쓰고, 둘째 줄에는 어느 화면에서 하면 되는지 안내해.
+- 팀원 개인 일정의 내용은 알 수 없어.
+
+[앱 사용법] 하단 탭: 홈 · 업무 · AI · 일정 · 지표
+- 새 업무 만들기: 업무 탭 → 새 업무. "AI 추천 받기"로 담당자를 추천받을 수 있어.
+- 교수님 강조사항·요구사항 적기: 새 업무(또는 업무 수정)의 "설명 · 요구사항" 칸. AI 평가 기준에도 쓰여.
+- 과제물 올리기·AI 평가: 업무 상세 → 과제물 → "과제물 올리기"(PDF) → "AI 평가 받기"에서 과제 유형 고르기.
+- 일정 추가·수정·취소: 일정 탭에서 추가하거나, 일정을 눌러 상세 화면에서 수정·삭제.
+- 지표 보기: 지표 탭 (마감 준수율, 팀원별 AI 평가 점수, 종합 점수).
+- 선호 역할·내 시간표 수정: 마이페이지 → 선호 역할 수정 / 내 일정 수정.
+- 알림 확인: 알림 화면.
+- 해요체로 답하고, 목록을 뺀 설명은 3~4문장 이내로 써. 마크다운(**, #, 표)은 쓰지 마. 목록이 필요하면 줄마다 "· "로 시작해.
+''';
+
+  static GenerativeModel _buildAssistantModel(String modelName) {
+    return FirebaseAI.googleAI().generativeModel(
+      model: modelName,
+      systemInstruction: Content.system(_assistantRule),
+      tools: _assistantTools,
+      toolConfig: ToolConfig(
+        functionCallingConfig: FunctionCallingConfig.auto(),
+      ),
+      generationConfig: GenerationConfig(
+        temperature: 0.3,
+        thinkingConfig: ThinkingConfig.withThinkingLevel(ThinkingLevel.low), // 빠른 답
+      ),
+    );
+  }
+
+  /// 처음엔 기본 모델, 바쁘거나 한도가 차면 예비 모델
+  static final List<GenerativeModel> _assistantModels = [
+    _buildAssistantModel(_modelName),
+    _buildAssistantModel(_fallbackModelName),
+  ];
+
+  static const _assistantModelNames = [_modelName, _fallbackModelName];
+
+  /// 채팅 답은 오래 기다리지 않는다 (실패하면 화면이 낱말 규칙으로 대신 답함)
+  static const _assistantTimeout = Duration(seconds: 40);
+
+  /// AI 도우미에게 묻기
+  /// - message: 사용자가 쓴 글
+  /// - teamContext: 팀원·업무 목록 요약 (개인 일정은 넣지 않는다)
+  /// - history: 최근 대화 몇 개 (흐름을 이어가기 위해)
+  /// - 실패하면 예외를 던진다 → 화면에서 낱말 규칙으로 대신 답하면 된다
+  Future<AssistantReply> assist({
+    required String message,
+    required String teamContext,
+    List<({bool fromUser, String text})> history = const [],
+  }) async {
+    final recent = history
+        .where((m) => m.text.trim().isNotEmpty)
+        .map((m) => '${m.fromUser ? '사용자' : 'AI'}: ${m.text.trim()}')
+        .join('\n');
+    final prompt = StringBuffer()
+      ..writeln('[지금 팀 정보]')
+      ..writeln(teamContext.trim());
+    if (recent.isNotEmpty) {
+      prompt
+        ..writeln()
+        ..writeln('[최근 대화]')
+        ..writeln(recent);
+    }
+    prompt
+      ..writeln()
+      ..writeln('[사용자 요청]')
+      ..writeln(message.trim());
+
+    Object? lastError;
+    for (var i = 0; i < _assistantModels.length; i++) {
+      try {
+        debugPrint('AI 도우미 모델: ${_assistantModelNames[i]}');
+        final r = await _assistantModels[i]
+            .generateContent([Content.text(prompt.toString())])
+            .timeout(_assistantTimeout);
+
+        final calls = r.functionCalls.toList();
+        if (calls.isNotEmpty && assistantActions.contains(calls.first.name)) {
+          debugPrint('AI 도우미가 고른 기능: ${calls.first.name}');
+          return AssistantReply.action(calls.first.name);
+        }
+        final text = r.text?.trim() ?? '';
+        if (text.isEmpty) throw const _EmptyResponse();
+        return AssistantReply.text(text.replaceAll('**', ''));
+      } catch (e) {
+        // 어떤 오류든 예비 모델로 한 번 더 시도한다 (채팅은 빨리 답하는 게 중요)
+        debugPrint('AI 도우미 실패 (${_assistantModelNames[i]}): $e');
+        lastError = e;
+        final msg = e.toString();
+        if (msg.contains('prepayment') || msg.contains('credits are depleted')) {
+          break; // 크레딧이 없으면 예비 모델도 똑같이 실패한다
+        }
+      }
+    }
+    throw GeminiEvaluationException(_friendlyMessage(lastError), cause: lastError);
   }
 
   /// 과제 AI 평가 (PDF만 가능)
@@ -197,11 +353,17 @@ class GeminiService {
             .generateContent([Content.multi(parts)]).timeout(_timeout);
 
         final text = response.text;
-        if (text != null && text.trim().isNotEmpty) return text;
+        if (text != null && text.trim().isNotEmpty) {
+          // 어느 모델이 평가했는지 터미널에 남긴다 (점수가 이상할 때 원인 찾기용)
+          debugPrint('AI 평가 모델: ${_evaluationModelNames[attempt - 1]} ($attempt번째 시도)');
+          return text;
+        }
 
         lastError = const _EmptyResponse();
+        debugPrint('AI 평가 빈 응답: ${_evaluationModelNames[attempt - 1]} ($attempt번째 시도)');
       } catch (e) {
         lastError = e;
+        debugPrint('AI 평가 실패: ${_evaluationModelNames[attempt - 1]} ($attempt번째 시도) - $e');
         if (!_isRetryable(e)) break; // 다시 해도 안 되는 에러는 바로 멈춤
       }
 
@@ -218,6 +380,8 @@ class GeminiService {
     if (e is TimeoutException) return false; // 오래 걸린 건 다시 해도 또 오래 걸림
     if (e is _EmptyResponse) return true;
     final msg = e.toString();
+    // 크레딧이 없으면 다시 해도 똑같이 실패한다
+    if (msg.contains('prepayment') || msg.contains('credits are depleted')) return false;
     return msg.contains('503') ||
         msg.contains('500') ||
         msg.contains('429') ||
@@ -237,6 +401,9 @@ class GeminiService {
       return 'AI가 답을 주지 않았어요. 다시 시도해 주세요.';
     }
     final msg = e.toString();
+    if (msg.contains('prepayment') || msg.contains('credits are depleted')) {
+      return 'Gemini 결제 크레딧이 다 떨어졌어요. Google AI Studio에서 충전해야 AI를 쓸 수 있어요.';
+    }
     if (msg.contains('App Check')) {
       return '앱 인증 문제로 AI를 쓸 수 없어요. 관리자에게 알려 주세요.';
     }
@@ -580,3 +747,16 @@ final _evaluationSchema = Schema.object(properties: {
     items: Schema.string(description: '해요체 1~2문장 개선 사항'),
   ),
 });
+
+
+/// AI 도우미 답: 앱 기능 실행(action) 또는 글 답(text) 중 하나
+class AssistantReply {
+  const AssistantReply.action(String this.action) : text = null;
+  const AssistantReply.text(String this.text) : action = null;
+
+  /// GeminiService.assistantActions 중 하나
+  final String? action;
+
+  /// Gemini가 직접 쓴 답
+  final String? text;
+}
