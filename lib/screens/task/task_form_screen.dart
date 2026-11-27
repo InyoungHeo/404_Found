@@ -257,7 +257,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
             const SizedBox(height: 20),
             AppInput(
               label: '설명 · 요구사항',
-              hint: 'AI 평가에도 참고돼요\n(교수님 강조사항 포함하여 작성해주세요.)',
+              hint: '과제 형식과 요구사항을 적어 주세요\n예: 데이터 분석 보고서, 10쪽 이내, 시각화 3개 이상\nAI 평가 기준이 돼요 · 교수님 강조사항도 꼭 적어 주세요',
               controller: _description,
               maxLines: 3,
             ),

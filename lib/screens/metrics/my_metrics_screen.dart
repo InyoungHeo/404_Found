@@ -13,7 +13,7 @@ import 'metrics_widgets.dart';
 
 /// 16 나의 평가 지표 (피그마 화면 16, 하단 탭: 지표)
 ///
-/// - 위쪽 "평가 기준 v2 ›" → 13 평가 기준 설정
+/// - (13 평가 기준 설정으로 가던 "평가 기준" 버튼은 13을 안 쓰게 되어 뺐다)
 /// - 내 지표: 마감 준수율 카드(→ 17), AI 평가 점수 카드(→ 18, 업무 줄 → 15)
 /// - 참고 지표: 팀원별 업무량 (완료 / 전체)
 /// - "팀원 종합 점수 계산하기" → 19
@@ -41,23 +41,8 @@ class MyMetricsScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 16, AppSpacing.screenH, 24),
               children: [
-                Row(
-                  children: [
-                    Expanded(child: Text('나의 평가 지표', style: AppTextStyles.title22)),
-                    TextButton(
-                      // 평가 기준은 팀 전체에 하나라서 업무 id 자리에 예시 id를 넣는다.
-                      onPressed: () => context.push(Routes.criteria(Routes.sampleId)),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('평가 기준 v${TeamStore.criteria.value.version}',
-                              style: AppTextStyles.caption13Medium.copyWith(color: AppColors.secondary)),
-                          const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.secondary),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                // 13 평가 기준 설정은 쓰지 않아서 "평가 기준" 버튼은 뺐다 (AI가 업무 설명으로 기준을 정함)
+                Text('나의 평가 지표', style: AppTextStyles.title22),
                 const SizedBox(height: 12),
                 _SectionLabel('내 지표'),
                 const SizedBox(height: 8),

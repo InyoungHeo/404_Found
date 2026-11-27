@@ -14,8 +14,9 @@ import '../../widgets/widgets.dart';
 
 /// 14 AI 평가 중 (피그마 화면 14, 6번 개편안 "3 AI 평가 중")
 ///
-/// 12 "AI 평가 받기"에서 과제 유형을 고르면 이 화면이 나오고 평가가 바로 시작된다.
-/// - 평가할 파일 / 적용할 기준(과제 유형 + 기본 7개 + 업무 설명) / 평가 원칙 / 진행 카드(3단계)
+/// 12 "AI 평가 받기"를 누르면 이 화면이 나오고 평가가 바로 시작된다.
+/// - 평가할 파일 / 평가 원칙(무엇으로·어떻게 평가하는지) / 진행 카드(3단계)
+/// - 과제 유형(형식)은 업무 "설명 · 요구사항"에서 AI가 읽는다 (따로 고르지 않음)
 /// - GeminiService.evaluate로 평가하고, 결과를 저장한 뒤 15 AI 평가 결과로 넘어간다.
 /// - 평가 중에는 뒤로 갈 수 없다 (앱 안에서 평가하므로 화면을 나가면 평가가 끊긴다).
 /// - 같은 과제물 버전 + 같은 기준 버전으로 이미 평가했으면 AI를 다시 부르지 않고 그 결과를 보여 준다.
@@ -91,11 +92,6 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
           canRetry: false);
       return;
     }
-    final taskType = TeamStore.taskTypes[widget.taskId];
-    if (taskType == null) {
-      _fail('과제 유형을 먼저 골라 주세요.', canRetry: false);
-      return;
-    }
 
     setState(() {
       _running = true;
@@ -109,7 +105,6 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
         pdfBytes: bytes,
         submissionVersion: submission.version,
         criteriaVersion: criteriaVersion,
-        taskType: taskType,
         taskDescription: task.description,
         taskName: task.title,
       );
@@ -169,8 +164,6 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
   @override
   Widget build(BuildContext context) {
     final submission = _submission;
-    final taskType = TeamStore.taskTypes[widget.taskId];
-    final description = TeamStore.taskById(widget.taskId)?.description.trim() ?? '';
 
     return PopScope(
       canPop: !_running,
@@ -231,36 +224,6 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.gap),
-              // 적용할 기준 (6번 개편안: 과제 유형 + 기본 7개 고정 + 업무 설명)
-              AppCard(
-                shadow: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('적용할 기준', style: AppTextStyles.heading16),
-                    if (taskType != null) ...[
-                      const SizedBox(height: 8),
-                      Text('과제 유형 · $taskType', style: AppTextStyles.body14Medium),
-                    ],
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final c in GeminiService.baseCriteria) AppBadge(c.name),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      description.isEmpty
-                          ? '업무 설명·요구사항이 없어서 기본 기준으로만 평가해요'
-                          : '+ 업무 설명·요구사항(교수님 강조사항)도 함께 평가해요',
-                      style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.gap),
               // 평가 원칙
               Container(
                 padding: const EdgeInsets.all(16),
@@ -274,6 +237,8 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
                     Text('평가 원칙', style: AppTextStyles.body14Medium),
                     const SizedBox(height: 8),
                     for (final line in const [
+                      '기본 평가 항목 7개 + 업무 설명·요구사항으로 평가해요',
+                      '배점은 과제 형식과 요구사항에 맞게 AI가 정해요',
                       '파일에 있는 내용만 근거로 삼아요',
                       '근거를 못 찾으면 "확인 불가"로 표시해요',
                       '같은 파일은 다시 평가해도 같은 결과가 나와요',
@@ -373,7 +338,7 @@ class _ProgressCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text('평가가 끝날 때까지 앱을 닫지 말아 주세요. 보통 1분 정도 걸려요.', style: sub),
+          Text('평가가 끝날 때까지 앱을 열어 두세요. 앱을 닫으면 평가가 멈춰요.', style: sub),
         ],
       ),
     );
