@@ -145,25 +145,84 @@ bool hasPersonalEventOn(List<Event> events, String uid, DateTime day) =>
 
 // ───────────── 담당자 추천 (10 새 업무 "AI 추천 받기") ─────────────
 
-/// 담당자 추천 결과
-class AssigneeRecommendation {
-  const AssigneeRecommendation({required this.uid, required this.reasons});
+/// 후보 한 명: 이 사람이 맡았을 때 팀 업무가 얼마나 고르게 나뉘는지
+class AssigneeCandidate {
+  const AssigneeCandidate({
+    required this.uid,
+    required this.gap,
+    required this.loadBefore,
+    required this.loadsAfter,
+    required this.matchedRoles,
+    required this.remaining,
+    required this.warnings,
+  });
 
-  /// 추천한 팀원 uid
   final String uid;
 
-  /// 추천 이유 (예: 선호 역할 "데이터 시각화", 현재 업무가 가장 적고 …)
-  final List<String> reasons;
+  /// 이 사람이 맡은 뒤 팀원 업무량(난이도 합)의 가장 많은 사람 − 가장 적은 사람.
+  /// 작을수록 업무가 고르게 나뉜다.
+  final int gap;
+
+  /// 이 사람의 지금 업무량 (난이도 합)
+  final int loadBefore;
+
+  /// 이 사람이 맡은 뒤 팀원별 업무량 (uid → 난이도 합)
+  final Map<String, int> loadsAfter;
+
+  /// 이 업무에 필요한 역할 중 이 사람의 선호 역할과 맞는 것
+  final List<String> matchedRoles;
+
+  /// 지금 남은 업무 수
+  final int remaining;
+
+  /// 화면에만 보여주는 주의 사항 (예: 마감일에 개인 일정)
+  final List<String> warnings;
 }
 
-/// 업무에 맞는 담당자를 추천한다.
+/// 담당자 추천 결과
+class AssigneeRecommendation {
+  const AssigneeRecommendation({
+    required this.uid,
+    required this.reasons,
+    this.candidates = const [],
+    this.neededRoles = const [],
+    this.minGap = 0,
+  });
+
+  /// 1순위로 추천한 팀원 uid
+  final String uid;
+
+  /// 1순위 추천 이유 (예: 업무가 가장 고르게 나뉨, 선호 역할 "데이터 시각화")
+  final List<String> reasons;
+
+  /// 추천 순서의 후보 전체 (화면에는 상위 3명)
+  final List<AssigneeCandidate> candidates;
+
+  /// 이 업무에 필요하다고 본 역할
+  final List<String> neededRoles;
+
+  /// 후보 중 가장 작은 업무량 차이 (= 가장 고르게 나뉘는 경우)
+  final int minGap;
+
+  /// 1순위가 업무도 가장 고르게 나뉘는 사람인지
+  bool get bestIsEven => candidates.isNotEmpty && candidates.first.gap == minGap;
+}
+
+/// 업무가 가장 고르게 나뉘는 경우보다 이만큼 넘게 차이 나면 "한쪽으로 몰려요"로 본다
+const unevenGapMargin = 2;
+
+/// 업무에 맞는 담당자를 추천한다. (Gemini는 역할·난이도 판단만, 담당자는 이 계산이 고른다)
 ///
-/// ⚠️ 지금은 간단한 규칙으로 계산한다.
-/// TODO(Firebase 연결 후): Cloud Function에서 Gemini에게 물어보는 방식으로 바꾼다.
-///
-/// 점수 = 선호 역할 일치 × 2 − 남은 업무 수 − (마감날 개인 일정이 있으면 3)
-/// - 선호 역할 일치: 업무 이름·설명에 선호 역할 단어가 들어 있으면 1개당 +1
-/// - 점수가 같으면 남은 업무가 적은 사람
+/// 기준: 선호 역할이 맞는 사람 중에서, 맡았을 때 팀 업무가 가장 고르게 나뉘는 사람
+/// 1. 후보마다 이번 업무 난이도를 그 사람 업무량에 더해 본다.
+///    업무량 = 지금까지 맡은 업무(완료 포함)의 난이도 합 (쉬움 1 · 보통 2 · 어려움 3, 안 정한 업무는 보통)
+/// 2. 그때 팀에서 업무량이 가장 많은 사람 − 가장 적은 사람(gap)을 계산한다. 작을수록 고르게 나뉜다.
+/// 3. 순서: 선호 역할이 많이 맞는 사람 → gap이 작은 사람 → 남은 업무가 적은 사람
+///    (역할이 맞는 사람이 없으면 자연히 gap만으로 정해진다)
+/// 4. 가장 고르게 나뉘는 경우보다 gap이 unevenGapMargin 넘게 크면 "업무가 한쪽으로 몰려요" 경고
+///    (자동으로 다른 사람으로 바꾸지 않고, 사람이 보고 고르게 한다)
+/// - 필요한 역할: requiredRoles(AI가 고른 것), 없으면 업무 글에 나오는 선호 역할 단어
+/// - 마감일 개인 일정은 순서에 넣지 않고 경고로만 보여준다
 AssigneeRecommendation? recommendAssignee({
   required String title,
   required String description,
@@ -171,38 +230,98 @@ AssigneeRecommendation? recommendAssignee({
   required List<TeamMember> members,
   required List<Task> tasks,
   required List<Event> events,
+  List<String>? requiredRoles,
+  int difficulty = 2,
 }) {
   if (members.isEmpty) return null;
   final text = '$title $description';
+  final d = difficulty.clamp(1, 3).toInt();
 
-  // 선호 역할 중 업무 글에 나오는 것 (예: '데이터 시각화' → 업무명 '데이터 시각화 초안')
-  List<String> matchedRoles(TeamMember m) =>
-      m.preferredRoles.where((role) => _roleMatches(role, text)).toList();
+  // 필요한 역할: AI가 고른 것 → 없으면 업무 글에 나오는 선호 역할 단어
+  final needed = (requiredRoles != null && requiredRoles.isNotEmpty)
+      ? requiredRoles.toSet().toList()
+      : {
+          for (final m in members)
+            for (final role in m.preferredRoles)
+              if (_roleMatches(role, text)) role,
+        }.toList();
 
-  int score(TeamMember m) {
-    var s = matchedRoles(m).length * 2 - remainingCount(tasks, m.uid);
-    if (dueAt != null && hasPersonalEventOn(events, m.uid, dueAt)) s -= 3;
-    return s;
-  }
+  List<String> matched(TeamMember m) => needed
+      .where((n) => m.preferredRoles.any((r) => _sameRole(r, n)))
+      .toList();
 
-  final sorted = [...members]..sort((a, b) {
-      final byScore = score(b).compareTo(score(a));
-      if (byScore != 0) return byScore;
-      return remainingCount(tasks, a.uid).compareTo(remainingCount(tasks, b.uid));
-    });
-  final best = sorted.first;
+  // 지금까지 맡은 업무량 (완료 포함 난이도 합)
+  final loads = {
+    for (final m in members)
+      m.uid: tasks
+          .where((t) => t.assigneeId == m.uid)
+          .fold<int>(0, (s, t) => s + t.difficultyOrDefault),
+  };
 
-  final minRemaining = members
-      .map((m) => remainingCount(tasks, m.uid))
-      .reduce((a, b) => a < b ? a : b);
-
-  final reasons = <String>[
-    for (final role in matchedRoles(best)) '선호 역할 "$role"',
-    if (remainingCount(tasks, best.uid) == minRemaining) '현재 업무가 가장 적고',
-    if (dueAt != null && !hasPersonalEventOn(events, best.uid, dueAt))
-      '${best.name} 일정과 마감이 안 겹침',
+  final candidates = [
+    for (final m in members)
+      () {
+        final after = {...loads, m.uid: loads[m.uid]! + d};
+        final values = after.values;
+        final max = values.reduce((a, b) => a > b ? a : b);
+        final min = values.reduce((a, b) => a < b ? a : b);
+        return AssigneeCandidate(
+          uid: m.uid,
+          gap: max - min,
+          loadBefore: loads[m.uid]!,
+          loadsAfter: after,
+          matchedRoles: matched(m),
+          remaining: remainingCount(tasks, m.uid),
+          warnings: [
+            if (dueAt != null && hasPersonalEventOn(events, m.uid, dueAt))
+              '마감일에 개인 일정이 있어요',
+          ],
+        );
+      }(),
   ];
-  return AssigneeRecommendation(uid: best.uid, reasons: reasons);
+
+  // 가장 고르게 나뉘는 경우보다 많이 몰리면 경고를 붙인다
+  final minGap = candidates.map((c) => c.gap).reduce((a, b) => a < b ? a : b);
+  final checked = [
+    for (final c in candidates)
+      c.gap - minGap > unevenGapMargin
+          ? AssigneeCandidate(
+              uid: c.uid,
+              gap: c.gap,
+              loadBefore: c.loadBefore,
+              loadsAfter: c.loadsAfter,
+              matchedRoles: c.matchedRoles,
+              remaining: c.remaining,
+              warnings: ['업무가 한쪽으로 몰려요', ...c.warnings],
+            )
+          : c,
+  ]..sort((a, b) {
+      final byRole = b.matchedRoles.length.compareTo(a.matchedRoles.length);
+      if (byRole != 0) return byRole;
+      final byGap = a.gap.compareTo(b.gap);
+      if (byGap != 0) return byGap;
+      return a.remaining.compareTo(b.remaining);
+    });
+
+  final best = checked.first;
+  final reasons = <String>[
+    for (final role in best.matchedRoles) '선호 역할 "$role"',
+    if (best.gap == minGap) '업무가 가장 고르게 나뉨',
+  ];
+  return AssigneeRecommendation(
+    uid: best.uid,
+    reasons: reasons,
+    candidates: checked,
+    neededRoles: needed,
+    minGap: minGap,
+  );
+}
+
+/// 두 역할 이름이 같은 역할인지 (띄어쓰기 무시, 가운데점으로 묶인 역할은 나눠서도 본다)
+bool _sameRole(String a, String b) {
+  String n(String s) => s.replaceAll(RegExp(r'\s+'), '');
+  if (n(a) == n(b)) return true;
+  return _roleMatches(a, b) || _roleMatches(b, a);
 }
 
 /// 선호 역할이 업무 글에 나오는지.
