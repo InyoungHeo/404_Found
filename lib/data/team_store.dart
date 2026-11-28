@@ -6,9 +6,11 @@ import '../logic/schedule_logic.dart';
 import '../logic/task_logic.dart';
 import '../models/models.dart';
 import '../services/comment_service.dart';
+import '../services/evaluation_service.dart';
 import '../services/event_service.dart';
 import '../services/notification_service.dart';
 import '../services/schedule_service.dart';
+import '../services/submission_service.dart';
 import '../services/task_service.dart';
 import '../services/team_service.dart';
 import 'sample_team_data.dart';
@@ -22,7 +24,9 @@ import 'temp_store.dart';
 /// 데이터가 오는 곳
 /// - Firestore 실시간 구독: 팀원(members), 업무(tasks), 팀 일정(events)
 ///   + 팀원 문서에 든 07 시간표·시험기간을 달력에 합친다 (syncMySchedule)
-/// - 아직 앱 메모리(예시 데이터 스위치에 따라 빈 값): 과제물·댓글·평가 기준·AI 평가·AI 제안·알림
+/// - 업무별 Firestore 실시간 구독: 피드백 댓글(comments), 과제물(submissions), AI 평가(evaluations)
+///   (과제물 PDF 파일 자체는 Firebase Storage)
+/// - 아직 앱 메모리(예시 데이터 스위치에 따라 빈 값): 평가 기준·AI 제안·앱 안 알림
 ///   TODO(Firebase 연결 후): 위 항목도 Firestore 구독으로 바꾼다. 화면 파일은 고치지 않아도 된다.
 class TeamStore {
   TeamStore._();
@@ -39,6 +43,12 @@ class TeamStore {
   /// 업무별 피드백 댓글 실시간 구독 {업무 id: 구독} (teams/{teamId}/tasks/{taskId}/comments)
   /// 업무 목록이 바뀔 때마다 새 업무는 구독을 시작하고, 지워진 업무는 끊는다.
   static final Map<String, StreamSubscription<List<FeedbackComment>>> _commentSubs = {};
+
+  /// 업무별 과제물 실시간 구독 {업무 id: 구독} (teams/{teamId}/tasks/{taskId}/submissions)
+  static final Map<String, StreamSubscription<List<Submission>>> _submissionSubs = {};
+
+  /// 업무별 AI 평가 결과 실시간 구독 {업무 id: 구독} (teams/{teamId}/tasks/{taskId}/evaluations)
+  static final Map<String, StreamSubscription<List<AiEvaluation>>> _evaluationSubs = {};
 
   /// 로그인한 내 Firebase uid (로그인 안 했으면 빈 글자)
   static String get myUid => TeamService.myUid ?? '';
@@ -81,6 +91,7 @@ class TeamStore {
   static List<Event> _teamEvents = sampleEvents();
 
   /// 업무별 과제물 버전 목록 {업무 id: [v1, v2 …]} (12)
+  /// Firestore teams/{teamId}/tasks/{taskId}/submissions를 실시간으로 받아 채운다 (_syncTaskSubs).
   static final ValueNotifier<Map<String, List<Submission>>> submissions =
       ValueNotifier(sampleSubmissions());
 
@@ -95,11 +106,12 @@ class TeamStore {
   );
 
   /// 업무별 AI 평가 결과 {업무 id: [평가 …]} (15, 18, 19)
+  /// Firestore teams/{teamId}/tasks/{taskId}/evaluations를 실시간으로 받아 채운다 (_syncTaskSubs).
   static final ValueNotifier<Map<String, List<AiEvaluation>>> evaluations =
       ValueNotifier(sampleEvaluations());
 
   /// 업무별 피드백 댓글 {업무 id: [댓글 …]} (12-2)
-  /// Firestore teams/{teamId}/tasks/{taskId}/comments를 실시간으로 받아 채운다 (_syncCommentSubs).
+  /// Firestore teams/{teamId}/tasks/{taskId}/comments를 실시간으로 받아 채운다 (_syncTaskSubs).
   static final ValueNotifier<Map<String, List<FeedbackComment>>> comments =
       ValueNotifier(sampleComments());
 
@@ -142,7 +154,8 @@ class TeamStore {
     _eventsSub?.cancel();
     _eventsSub = null;
 
-    _cancelCommentSubs();
+    _cancelTaskSubs();
+    _submissionFiles.clear();
 
     members.value = <TeamMember>[];
     tasks.value = <Task>[];
@@ -190,11 +203,17 @@ class TeamStore {
       },
     );
 
-    // 이전 업무 구독 종료 (그 업무들의 댓글 구독도 같이)
+    // 이전 업무 구독 종료 (그 업무들의 댓글·과제물·평가 구독도 같이)
     _tasksSub?.cancel();
     tasks.value = <Task>[];
-    _cancelCommentSubs();
-    comments.value = <String, List<FeedbackComment>>{};
+    _cancelTaskSubs();
+    _submissionFiles.clear();
+    if (!useSampleData) {
+      // 예시 데이터 모드에서는 예시 댓글·과제물·평가를 그대로 둔다
+      comments.value = <String, List<FeedbackComment>>{};
+      submissions.value = <String, List<Submission>>{};
+      evaluations.value = <String, List<AiEvaluation>>{};
+    }
 
     // 새 팀 업무 목록 실시간 조회
     _tasksSub = TaskService.watchTasks(selected.id).listen(
@@ -204,8 +223,8 @@ class TeamStore {
         }
 
         tasks.value = teamTasks;
-        // 업무가 생기거나 지워지면 댓글 구독도 맞춘다
-        _syncCommentSubs(selected.id, teamTasks);
+        // 업무가 생기거나 지워지면 댓글·과제물·평가 구독도 맞춘다
+        _syncTaskSubs(selected.id, teamTasks);
       },
       onError: (error) {
         debugPrint('업무 불러오기 오류: $error');
@@ -243,38 +262,81 @@ class TeamStore {
     syncMySchedule();
   }
 
-  /// 업무 목록에 맞춰 업무별 댓글 구독을 시작하거나 끊는다.
-  /// 12 과제물 화면, 23 AI 도우미 "미해결 피드백 수"가 이 값을 쓴다.
-  static void _syncCommentSubs(String teamId, List<Task> teamTasks) {
-    if (useSampleData) return; // 예시 데이터 모드에서는 예시 댓글을 그대로 쓴다
+  /// 업무 목록에 맞춰 업무별 댓글·과제물·AI 평가 구독을 시작하거나 끊는다.
+  /// - 12 과제물 화면, 23 AI 도우미 "미해결 피드백 수" → 댓글
+  /// - 12 과제물 화면, 14 AI 평가 중 → 과제물
+  /// - 15 결과, 16·18·19 지표, 23 AI 도우미 → AI 평가
+  static void _syncTaskSubs(String teamId, List<Task> teamTasks) {
+    if (useSampleData) return; // 예시 데이터 모드에서는 예시 값을 그대로 쓴다
     final ids = {for (final t in teamTasks) t.id};
 
-    // 지워진 업무: 구독 끊고 댓글도 빼기
-    for (final id in _commentSubs.keys.where((id) => !ids.contains(id)).toList()) {
-      _commentSubs.remove(id)?.cancel();
-      comments.value = {...comments.value}..remove(id);
+    _syncSubs<FeedbackComment>(
+      subs: _commentSubs,
+      target: comments,
+      ids: ids,
+      teamId: teamId,
+      watch: (taskId) => CommentService.watchComments(teamId, taskId),
+      label: '댓글',
+    );
+    _syncSubs<Submission>(
+      subs: _submissionSubs,
+      target: submissions,
+      ids: ids,
+      teamId: teamId,
+      watch: (taskId) => SubmissionService.watchSubmissions(teamId, taskId),
+      label: '과제물',
+    );
+    _syncSubs<AiEvaluation>(
+      subs: _evaluationSubs,
+      target: evaluations,
+      ids: ids,
+      teamId: teamId,
+      watch: (taskId) => EvaluationService.watchEvaluations(teamId, taskId),
+      label: 'AI 평가',
+    );
+  }
+
+  /// 업무별 구독 하나를 맞추는 공통 함수 (댓글·과제물·평가가 같은 방식이라 한 곳에 모았다).
+  /// - 지워진 업무: 구독을 끊고 그 업무 값을 뺀다
+  /// - 새 업무: 실시간 구독을 시작해서 받은 목록을 target[업무 id]에 넣는다
+  static void _syncSubs<T>({
+    required Map<String, StreamSubscription<List<T>>> subs,
+    required ValueNotifier<Map<String, List<T>>> target,
+    required Set<String> ids,
+    required String teamId,
+    required Stream<List<T>> Function(String taskId) watch,
+    required String label,
+  }) {
+    for (final id in subs.keys.where((id) => !ids.contains(id)).toList()) {
+      subs.remove(id)?.cancel();
+      target.value = {...target.value}..remove(id);
     }
 
-    // 새 업무: 댓글 실시간 구독 시작
-    for (final id in ids.where((id) => !_commentSubs.containsKey(id))) {
-      _commentSubs[id] = CommentService.watchComments(teamId, id).listen(
+    for (final id in ids.where((id) => !subs.containsKey(id))) {
+      subs[id] = watch(id).listen(
         (list) {
           if (team.value.id != teamId) return; // 그새 다른 팀을 열었으면 무시
-          comments.value = {...comments.value, id: list};
+          target.value = {...target.value, id: list};
         },
         onError: (Object error) {
-          debugPrint('댓글 불러오기 오류: $error');
+          debugPrint('$label 불러오기 오류: $error');
         },
       );
     }
   }
 
-  /// 댓글 구독을 모두 끊는다 (팀을 바꾸거나 로그아웃할 때)
-  static void _cancelCommentSubs() {
-    for (final sub in _commentSubs.values) {
-      sub.cancel();
+  /// 업무별 구독(댓글·과제물·평가)을 모두 끊는다 (팀을 바꾸거나 로그아웃할 때)
+  static void _cancelTaskSubs() {
+    for (final subs in <Map<String, StreamSubscription<Object?>>>[
+      _commentSubs,
+      _submissionSubs,
+      _evaluationSubs,
+    ]) {
+      for (final sub in subs.values) {
+        sub.cancel();
+      }
+      subs.clear();
     }
-    _commentSubs.clear();
   }
 
   /// 달력 일정(events)을 다시 합친다: 팀 일정 + 내 시간표 + 다른 팀원 시간표.
@@ -383,11 +445,13 @@ class TeamStore {
         ..sort((a, b) => a.version.compareTo(b.version));
 
   /// 업무의 평가 목록 (오래된 것부터)
-  static List<AiEvaluation> evaluationsOf(String taskId) =>
-      [...?evaluations.value[taskId]]..sort(
-        (a, b) =>
-            (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0)),
+  /// 방금 저장한 평가는 서버 시각이 오기 전까지 createdAt이 비어 있어서 "지금"으로 본다 (맨 뒤 = 최신).
+  static List<AiEvaluation> evaluationsOf(String taskId) {
+    final justNow = DateTime.now();
+    return [...?evaluations.value[taskId]]..sort(
+        (a, b) => (a.createdAt ?? justNow).compareTo(b.createdAt ?? justNow),
       );
+  }
 
   /// 그 과제물 버전의 가장 최근 평가 (없으면 null)
   static AiEvaluation? evaluationFor(String taskId, int version) {
@@ -472,43 +536,71 @@ class TeamStore {
     await updateTask(updated);
   }
 
-  // ───────────── 과제물 · 피드백 · 평가 (12~15) — 아직 앱 메모리 ─────────────
+  // ───────────── 과제물 · 피드백 · 평가 (12~15) — Firestore + Storage 저장 ─────────────
+  // 저장하면 업무별 실시간 구독(_syncTaskSubs)이 새 목록을 받아 화면이 저절로 바뀐다.
 
-  /// 올린 PDF 파일 내용 (과제물 id → 파일). 14 AI 평가 중에서 Gemini에 보낸다.
-  /// ⚠️ 앱을 끄면 사라진다.
-  /// TODO(Firebase 연결 후): Firebase Storage에 올리고 storagePath로 내려받는다.
+  /// 이 기기에서 올렸거나 내려받은 PDF 내용 (과제물 id → 파일).
+  /// 14 AI 평가에서 같은 파일을 또 내려받지 않으려고 잠깐 기억해 둔다 (앱을 끄면 사라지고, 그때는 다시 내려받는다).
   static final Map<String, Uint8List> _submissionFiles = {};
 
-  /// 그 과제물의 PDF 파일 내용 (예시로 들어 있는 과제물이면 null)
-  static Uint8List? submissionFile(String submissionId) => _submissionFiles[submissionId];
+  /// 과제물 PDF 내용 가져오기 (14 AI 평가 중)
+  /// 이 기기에 있으면 바로 쓰고, 없으면 Storage에서 내려받는다.
+  /// 파일이 Storage에 없으면(예시 과제물 등) null. 인터넷 문제 등은 오류를 던진다.
+  static Future<Uint8List?> loadSubmissionFile(Submission submission) async {
+    final cached = _submissionFiles[submission.id];
+    if (cached != null) return cached;
+    final bytes = await SubmissionService.download(submission.storagePath);
+    if (bytes != null) _submissionFiles[submission.id] = bytes;
+    return bytes;
+  }
 
   /// 과제물 올리기 (12 "과제물 올리기", 12-2 "새 버전 올리기")
   ///
-  /// 과제물 화면에서 file_picker로 고른 PDF(fileName, bytes)를 받는다.
-  /// 파일 없이 부르면 예전처럼 예시 PDF 정보만 만든다.
-  /// TODO(Firebase 연결 후): Firebase Storage에 올리고
-  ///   → 받은 저장 위치(storagePath)로 이 정보를 Firestore에 저장한다.
-  static Submission addSubmission(String taskId, {String? fileName, Uint8List? bytes}) {
-    final list = submissionsOf(taskId);
-    final version = list.isEmpty ? 1 : list.last.version + 1;
+  /// 과제물 화면에서 file_picker로 고른 PDF(fileName, bytes)를 받아
+  /// Storage에 파일을, Firestore에 파일 정보를 저장한다.
+  /// onProgress: 올라가는 정도 (0.0 ~ 1.0) — 12 화면의 진행 막대에 쓴다.
+  ///
+  /// 버전 = 지금까지 쓴 가장 큰 버전 + 1.
+  /// 지운 버전에 달린 댓글은 남아 있으므로, 그 번호는 다시 쓰지 않는다
+  /// (v2를 지우고 새로 올리면 v2가 아니라 v3 — 옛 v2 댓글이 새 파일에 붙어 보이지 않게).
+  static Future<Submission> addSubmission(
+    String taskId, {
+    required String fileName,
+    required Uint8List bytes,
+    void Function(double progress)? onProgress,
+  }) async {
+    var maxVersion = 0;
+    for (final s in submissionsOf(taskId)) {
+      if (s.version > maxVersion) maxVersion = s.version;
+    }
+    for (final c in comments.value[taskId] ?? const <FeedbackComment>[]) {
+      final v = c.submissionVersion ?? 0;
+      if (v > maxVersion) maxVersion = v;
+    }
+    final version = maxVersion + 1;
 
-    final submission = Submission(
-      id: 'sub-${DateTime.now().microsecondsSinceEpoch}',
+    final submission = await SubmissionService.upload(
+      teamId: team.value.id,
+      taskId: taskId,
       version: version,
-      fileName: fileName ?? (version == 1 ? '보고서.pdf' : '보고서_v$version.pdf'),
-      storagePath: 'teams/${team.value.id}/tasks/$taskId/v$version.pdf',
-      uploadedBy: myUid,
-      sizeBytes: bytes?.length ?? 2400000,
-      pageCount: bytes == null ? 9 : null, // 실제 파일은 쪽수를 아직 모른다
-      uploadedAt: now,
+      fileName: fileName,
+      bytes: bytes,
+      onProgress: onProgress,
     );
-    if (bytes != null) _submissionFiles[submission.id] = bytes;
-    submissions.value = {
-      ...submissions.value,
-      taskId: [...list, submission],
-    };
-
+    // 방금 올린 파일은 기억해 둔다 (바로 AI 평가를 받을 때 다시 내려받지 않게)
+    _submissionFiles[submission.id] = bytes;
     return submission;
+  }
+
+  /// 과제물 한 버전 삭제 (12-5 "삭제") — 내가 올린 과제물만 (화면에서 확인, 보안 규칙도 확인)
+  /// 그 버전의 AI 평가와 PDF 파일이 같이 지워지고, 피드백 댓글은 남는다.
+  static Future<void> deleteSubmission(String taskId, Submission submission) async {
+    await SubmissionService.deleteVersion(
+      teamId: team.value.id,
+      taskId: taskId,
+      submission: submission,
+    );
+    _submissionFiles.remove(submission.id);
   }
 
   /// 피드백 댓글 남기기 (12-1, 12-2 아래 입력칸)
@@ -520,7 +612,7 @@ class TeamStore {
     int? submissionVersion,
     String? parentId,
   }) async {
-    // Firestore에 저장하면 실시간 구독(_syncCommentSubs)으로 화면에 바로 들어온다.
+    // Firestore에 저장하면 실시간 구독(_syncTaskSubs)으로 화면에 바로 들어온다.
     await CommentService.addComment(
       teamId: team.value.id,
       taskId: taskId,
@@ -528,6 +620,16 @@ class TeamStore {
       isChangeRequest: isChangeRequest,
       submissionVersion: submissionVersion,
       parentId: parentId,
+    );
+  }
+
+  /// 내 댓글 삭제 (12-6 "삭제" → 12-7 확인)
+  /// Firestore에서 지우면 실시간 구독으로 내 화면·팀원 화면에서 바로 사라진다.
+  static Future<void> deleteComment(String taskId, String commentId) async {
+    await CommentService.deleteComment(
+      teamId: team.value.id,
+      taskId: taskId,
+      commentId: commentId,
     );
   }
 
@@ -563,14 +665,14 @@ class TeamStore {
 
   /// AI 평가 결과 저장 (14 AI 평가 중 → 15 결과)
   ///
-  /// ⚠️ 지금은 예시 점수를 만든다 (logic/evaluation_logic.dart의 makeSampleEvaluation).
-  /// TODO(AI 평가 화면 연결 후): GeminiService().evaluate 결과를
-  ///   Firestore(teams/{teamId}/tasks/{taskId}/evaluations)에 저장하고, 앱은 그 결과를 읽는다.
-  static void addEvaluation(String taskId, AiEvaluation evaluation) {
-    evaluations.value = {
-      ...evaluations.value,
-      taskId: [...?evaluations.value[taskId], evaluation],
-    };
+  /// GeminiService().evaluate 결과를 Firestore(teams/{teamId}/tasks/{taskId}/evaluations)에 저장한다.
+  /// 저장하면 실시간 구독이 바로 받아서 15 결과·16~19 지표에 보인다 (팀원 화면에도).
+  static Future<void> addEvaluation(String taskId, AiEvaluation evaluation) async {
+    await EvaluationService.addEvaluation(
+      teamId: team.value.id,
+      taskId: taskId,
+      evaluation: evaluation,
+    );
 
     addNotification(
       NotificationType.evaluation,

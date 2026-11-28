@@ -22,6 +22,8 @@ import '../../widgets/widgets.dart';
 /// - 12-1 처음 올린 직후: "보고서.pdf를 올렸어요" + 게시물 + "AI 평가 받기" + 빈 피드백
 /// - 12-2 평가·피드백 있음: 버전 고르기(v2 · 최신 / v1) + 새 버전 올리기 + 게시물 + 피드백 댓글
 /// 12-1, 12-2에는 아래에 댓글 입력칸이 붙어 있다.
+/// 과제물 카드의 ··· 버튼 → 12-4 메뉴(PDF 내려받기 · 이 버전 삭제) → 12-5 삭제 확인
+/// (삭제는 내가 올린 과제물만, 내려받기는 팀원 누구나)
 class SubmissionScreen extends StatefulWidget {
   const SubmissionScreen({super.key, required this.taskId});
 
@@ -45,6 +47,12 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
   /// 답글을 달 댓글 (null이면 새 댓글)
   FeedbackComment? _replyTo;
 
+  /// 과제물을 Storage에 올리는 중인지 (두 번 눌러 두 번 올라가지 않게)
+  bool _uploading = false;
+
+  /// PDF를 내려받는 중인지 (두 번 눌러 저장 창이 두 번 뜨지 않게)
+  bool _downloading = false;
+
   String get _taskId => widget.taskId;
 
   @override
@@ -56,6 +64,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
 
   /// 과제물 올리기 / 새 버전 올리기: 휴대폰에서 PDF를 고른다
   Future<void> _upload() async {
+    if (_uploading) return; // 올리는 중에 또 누르면 무시
     // file_picker 12 이상: FilePicker.pickFile()로 한 개를 고르고, 내용은 readAsBytes()로 읽는다
     PlatformFile? file;
     Uint8List? bytes;
@@ -81,8 +90,40 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
     }
     if (!mounted) return;
 
+    // Firebase Storage에 올리는 동안 진행 막대 창을 띄운다 (닫을 수 없음)
     final first = TeamStore.submissionsOf(_taskId).isEmpty;
-    final added = TeamStore.addSubmission(_taskId, fileName: file.name, bytes: bytes);
+    final fileName = file.name;
+    final progress = ValueNotifier<double>(0);
+    _uploading = true;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: _UploadProgressDialog(fileName: fileName, progress: progress),
+      ),
+    );
+
+    Submission? added;
+    try {
+      added = await TeamStore.addSubmission(
+        _taskId,
+        fileName: fileName,
+        bytes: bytes,
+        onProgress: (p) => progress.value = p,
+      );
+    } catch (e) {
+      debugPrint('과제물 올리기 오류: $e');
+    } finally {
+      _uploading = false;
+      if (mounted) Navigator.of(context, rootNavigator: true).pop(); // 진행 창 닫기
+    }
+    if (!mounted) return;
+
+    if (added == null) {
+      _snack('과제물을 올리지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+      return;
+    }
     setState(() {
       _justUploadedFirst = first;
       _selectedVersion = null; // 최신(방금 올린 것)으로
@@ -114,6 +155,184 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
       _replyTo = null;
     });
     FocusScope.of(context).unfocus();
+  }
+
+  /// 12-4 과제물 메뉴 (카드의 ··· 버튼)
+  /// - PDF 내려받기: 팀원 누구나
+  /// - 이 버전 삭제: 내가 올린 과제물일 때만 보인다
+  Future<void> _showSubmissionMenu(Submission submission) async {
+    final mine = submission.uploadedBy == TeamStore.myUid;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 20, AppSpacing.screenH, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${submission.fileName} · v${submission.version}',
+                style: AppTextStyles.caption13Medium.copyWith(color: AppColors.textTertiary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.download_outlined, color: AppColors.primary),
+                title: Text('PDF 내려받기', style: AppTextStyles.body15),
+                onTap: () => Navigator.of(sheetContext).pop('download'),
+              ),
+              if (mine) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.delete_outline, color: AppColors.alert),
+                  title: Text(
+                    '이 버전 삭제',
+                    style: AppTextStyles.body15.copyWith(color: AppColors.alert),
+                  ),
+                  onTap: () => Navigator.of(sheetContext).pop('delete'),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '올린 사람만 지울 수 있어요. 피드백 댓글은 남아요.',
+                  style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'download') await _downloadPdf(submission);
+    if (action == 'delete') await _confirmDelete(submission);
+  }
+
+  /// PDF 내려받기: 이 기기에 없으면 Storage에서 받아 → 안드로이드 "저장 위치 고르기" 창으로 저장
+  Future<void> _downloadPdf(Submission submission) async {
+    if (_downloading) return; // 내려받는 중에 또 누르면 무시
+    _downloading = true;
+    // Storage에서 받는 동안 1~2초 걸릴 수 있어서 안내를 먼저 띄운다
+    _snack('PDF를 내려받는 중이에요…');
+    try {
+      final bytes = await TeamStore.loadSubmissionFile(submission);
+      if (!mounted) return;
+      // 다 받았으면 "내려받는 중" 안내를 닫는다 (저장 창 뒤에 남지 않게)
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      if (bytes == null) {
+        _snack('저장된 파일을 찾지 못했어요.');
+        return;
+      }
+      final saved = await FilePicker.saveFile(
+        dialogTitle: '과제물 저장',
+        fileName: submission.fileName,
+        bytes: bytes,
+      );
+      if (saved != null && mounted) {
+        _snack('${submission.fileName}${_objectParticle(submission.fileName)} 저장했어요');
+      }
+    } catch (e) {
+      debugPrint('과제물 내려받기 오류: $e');
+      if (mounted) _snack('PDF를 내려받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+    } finally {
+      _downloading = false;
+    }
+  }
+
+  /// 12-5 삭제 확인 → 삭제 (그 버전의 AI 평가·PDF가 같이 지워지고 댓글은 남는다)
+  Future<void> _confirmDelete(Submission submission) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.white,
+        title: Text('v${submission.version} 과제물을 삭제할까요?', style: AppTextStyles.title18),
+        content: Text(
+          '${submission.fileName}와 이 버전의 AI 평가 결과가 함께 지워져요. '
+          '피드백 댓글은 그대로 남아요. 지운 파일은 되돌릴 수 없어요.',
+          style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
+        ),
+        actions: [
+          AppButton(
+            label: '취소',
+            style: AppButtonStyle.outline,
+            size: AppButtonSize.small,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          AppButton(
+            label: '삭제',
+            style: AppButtonStyle.danger,
+            size: AppButtonSize.small,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    try {
+      await TeamStore.deleteSubmission(_taskId, submission);
+    } catch (e) {
+      debugPrint('과제물 삭제 오류: $e');
+      if (mounted) _snack('과제물을 삭제하지 못했어요. 다시 시도해 주세요.');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedVersion = null; // 남은 것 중 최신 버전으로
+      _justUploadedFirst = false;
+    });
+    _snack('v${submission.version} 과제물을 삭제했어요');
+  }
+
+  /// 12-7 댓글 삭제 확인 → 삭제 (내 댓글만 "삭제"가 보인다)
+  Future<void> _confirmDeleteComment(FeedbackComment comment) async {
+    final hasReplies = TeamStore.commentsOf(_taskId).any((c) => c.parentId == comment.id);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.white,
+        title: Text('댓글을 삭제할까요?', style: AppTextStyles.title18),
+        content: Text(
+          hasReplies
+              ? '삭제한 댓글은 되돌릴 수 없어요. 이 댓글에 달린 답글은 "삭제된 댓글" 아래에 그대로 남아요.'
+              : '삭제한 댓글은 되돌릴 수 없어요.',
+          style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
+        ),
+        actions: [
+          AppButton(
+            label: '취소',
+            style: AppButtonStyle.outline,
+            size: AppButtonSize.small,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          AppButton(
+            label: '삭제',
+            style: AppButtonStyle.danger,
+            size: AppButtonSize.small,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    try {
+      await TeamStore.deleteComment(_taskId, comment.id);
+    } catch (e) {
+      debugPrint('댓글 삭제 오류: $e');
+      if (mounted) _snack('댓글을 삭제하지 못했어요. 다시 시도해 주세요.');
+      return;
+    }
+    if (!mounted) return;
+    // 지운 댓글에 답글을 쓰던 중이었으면 답글 모드를 끈다
+    if (_replyTo?.id == comment.id) setState(() => _replyTo = null);
+    _snack('댓글을 삭제했어요');
   }
 
   void _startReply(FeedbackComment comment) {
@@ -180,6 +399,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
     final evaluation = TeamStore.evaluationFor(_taskId, selected.version);
     final comments = TeamStore.commentsOf(_taskId);
     final topLevel = comments.where((c) => c.parentId == null).toList();
+    final threads = _commentThreads(comments, topLevel);
     // 12-1 모양: 방금 처음 올렸고 아직 평가·피드백이 없을 때
     final firstUploadView = _justUploadedFirst && versions.length == 1 && evaluation == null;
 
@@ -205,7 +425,9 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
           commentCount: feedbackCount(comments),
           unresolved: unresolvedCount(comments),
           onTapComments: () => _commentFocus.requestFocus(),
-          onOpenFile: () => _snack('PDF 보기는 Firebase 연결 후에 열려요'),
+          onMore: () => _showSubmissionMenu(selected),
+          // 미리보기·파일 줄을 눌러도 12-4 메뉴 (PDF 내려받기). 앱 안 PDF 보기는 나중에
+          onOpenFile: () => _showSubmissionMenu(selected),
         ),
         const SizedBox(height: AppSpacing.section),
         Row(
@@ -219,30 +441,31 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        if (topLevel.isEmpty)
+        if (threads.isEmpty)
           const _EmptyFeedback()
         else
           AppCard(
             shadow: false,
             child: Column(
               children: [
-                for (var i = 0; i < topLevel.length; i++) ...[
+                for (var i = 0; i < threads.length; i++) ...[
                   if (i > 0)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 14),
                       child: Divider(height: 1, color: AppColors.border),
                     ),
                   _CommentItem(
-                    comment: topLevel[i],
-                    // 답글: 오래된 것부터
-                    replies: comments.where((c) => c.parentId == topLevel[i].id).toList().reversed.toList(),
+                    comment: threads[i].comment,
+                    deleted: threads[i].deleted,
+                    replies: threads[i].replies,
                     latestVersion: latest.version,
                     uploaderId: selected.uploadedBy,
-                    onReply: () => _startReply(topLevel[i]),
-                    onToggleResolved: () => TeamStore.toggleResolved(_taskId, topLevel[i].id).catchError((Object e) {
+                    onReply: () => _startReply(threads[i].comment),
+                    onToggleResolved: () => TeamStore.toggleResolved(_taskId, threads[i].comment.id).catchError((Object e) {
                       debugPrint('해결 표시 저장 오류: $e');
                       if (mounted) _snack('해결 표시를 저장하지 못했어요. 다시 시도해 주세요.');
                     }),
+                    onDelete: _confirmDeleteComment,
                   ),
                 ],
               ],
@@ -251,6 +474,51 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
       ],
     );
   }
+}
+
+/// 댓글 묶음 하나 = 원래 댓글 + 답글들 (12-2 피드백 목록의 한 칸)
+/// deleted가 true면 원래 댓글은 지워졌고 답글만 남은 것 → "삭제된 댓글이에요"로 보인다.
+class _CommentThread {
+  const _CommentThread(this.comment, this.replies, {this.deleted = false, this.at});
+
+  final FeedbackComment comment;
+  final List<FeedbackComment> replies;
+  final bool deleted;
+
+  /// 목록 순서용 시각 (원래 댓글 시각, 지워졌으면 첫 답글 시각)
+  final DateTime? at;
+}
+
+/// 피드백 목록 만들기 (최신순)
+/// - 원래 댓글마다 답글을 붙인다 (답글은 오래된 것부터)
+/// - 원래 댓글이 지워진 답글은 원래 댓글 id별로 모아 "삭제된 댓글" 묶음으로 만든다
+List<_CommentThread> _commentThreads(
+  List<FeedbackComment> comments,
+  List<FeedbackComment> topLevel,
+) {
+  final justNow = DateTime.now();
+  final topIds = {for (final c in topLevel) c.id};
+  List<FeedbackComment> repliesOf(String id) =>
+      comments.where((c) => c.parentId == id).toList().reversed.toList();
+
+  final threads = <_CommentThread>[
+    for (final c in topLevel) _CommentThread(c, repliesOf(c.id), at: c.createdAt ?? justNow),
+  ];
+  final orphanParents = <String>{
+    for (final c in comments)
+      if (c.parentId != null && !topIds.contains(c.parentId)) c.parentId!,
+  };
+  for (final parentId in orphanParents) {
+    final replies = repliesOf(parentId);
+    threads.add(_CommentThread(
+      FeedbackComment(id: parentId, authorId: '', text: ''),
+      replies,
+      deleted: true,
+      at: replies.first.createdAt ?? justNow,
+    ));
+  }
+  threads.sort((a, b) => (b.at ?? justNow).compareTo(a.at ?? justNow));
+  return threads;
 }
 
 // ───────────────────── 12 올리기 전 ─────────────────────
@@ -484,6 +752,7 @@ class _PostCard extends StatelessWidget {
     required this.commentCount,
     required this.unresolved,
     required this.onTapComments,
+    required this.onMore,
     required this.onOpenFile,
   });
 
@@ -495,6 +764,9 @@ class _PostCard extends StatelessWidget {
   final int commentCount;
   final int unresolved;
   final VoidCallback onTapComments;
+
+  /// ··· 버튼 → 12-4 메뉴 (내려받기 · 삭제)
+  final VoidCallback onMore;
   final VoidCallback onOpenFile;
 
   @override
@@ -534,10 +806,18 @@ class _PostCard extends StatelessWidget {
                   ),
                 ),
                 if (isLatest && !justUploaded) const AppBadge('최신', tone: AppBadgeTone.navy),
+                const SizedBox(width: 4),
+                // ··· 메뉴 (12-3)
+                IconButton(
+                  onPressed: onMore,
+                  icon: const Icon(Icons.more_horiz, color: AppColors.textSecondary),
+                  tooltip: '과제물 메뉴',
+                  visualDensity: VisualDensity.compact,
+                ),
               ],
             ),
           ),
-          // 미리보기 (실제 PDF 미리보기는 Firebase Storage 연결 후)
+          // 미리보기 그림 (누르면 12-4 메뉴 → PDF 내려받기)
           InkWell(onTap: onOpenFile, child: const _PdfPreview()),
           // 파일 줄
           InkWell(
@@ -554,7 +834,7 @@ class _PostCard extends StatelessWidget {
                       children: [
                         Text(submission.fileName, style: AppTextStyles.body14Medium),
                         Text(
-                          'PDF · ${submission.sizeLabel}$pages · 누르면 전체 화면',
+                          'PDF · ${submission.sizeLabel}$pages · 누르면 내려받기',
                           style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
                         ),
                       ],
@@ -793,10 +1073,18 @@ class _CommentItem extends StatelessWidget {
     required this.uploaderId,
     required this.onReply,
     required this.onToggleResolved,
+    required this.onDelete,
+    this.deleted = false,
   });
 
   final FeedbackComment comment;
   final List<FeedbackComment> replies;
+
+  /// 원래 댓글이 지워지고 답글만 남은 묶음이면 true ("삭제된 댓글이에요")
+  final bool deleted;
+
+  /// 내 댓글·답글의 "삭제"를 눌렀을 때 (12-7 확인 창)
+  final void Function(FeedbackComment comment) onDelete;
   final int latestVersion;
 
   /// 과제물 올린 사람 (답글에 "작성자" 배지)
@@ -804,9 +1092,19 @@ class _CommentItem extends StatelessWidget {
   final VoidCallback onReply;
   final VoidCallback onToggleResolved;
 
+  /// 내가 쓴 댓글이면 "삭제" 글자를 보여 준다
+  Widget _deleteLink(FeedbackComment c) => InkWell(
+        onTap: () => onDelete(c),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          child: Text('삭제', style: AppTextStyles.caption12.copyWith(color: AppColors.alert)),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final resolved = comment.isChangeRequest && comment.resolved;
+    final myUid = TeamStore.myUid;
     final oldVersion = comment.submissionVersion != null && comment.submissionVersion != latestVersion;
 
     return Column(
@@ -815,12 +1113,23 @@ class _CommentItem extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AppAvatar(_initial(TeamStore.memberName(comment.authorId))),
+            // 지워진 댓글 자리는 이름 대신 '-'
+            AppAvatar(deleted ? '-' : _initial(TeamStore.memberName(comment.authorId))),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (deleted)
+                    // 원래 댓글이 지워진 자리
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        '삭제된 댓글이에요',
+                        style: AppTextStyles.body14.copyWith(color: AppColors.textTertiary),
+                      ),
+                    )
+                  else ...[
                   _CommentHeader(
                     comment: comment,
                     badges: [
@@ -848,6 +1157,10 @@ class _CommentItem extends StatelessWidget {
                               style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary)),
                         ),
                       ),
+                      if (comment.authorId == myUid) ...[
+                        const SizedBox(width: 8),
+                        _deleteLink(comment),
+                      ],
                       const Spacer(),
                       if (comment.isChangeRequest)
                         AppButton(
@@ -859,6 +1172,7 @@ class _CommentItem extends StatelessWidget {
                         ),
                     ],
                   ),
+                  ],
                   // 답글
                   for (final reply in replies)
                     Container(
@@ -890,6 +1204,8 @@ class _CommentItem extends StatelessWidget {
                               ],
                             ),
                           ),
+                          // 내가 쓴 답글이면 "삭제"
+                          if (reply.authorId == myUid) _deleteLink(reply),
                         ],
                       ),
                     ),
@@ -1082,4 +1398,48 @@ String _objectParticle(String text) {
   final code = text.codeUnitAt(text.length - 1);
   if (code < 0xAC00 || code > 0xD7A3) return '를';
   return (code - 0xAC00) % 28 == 0 ? '를' : '을';
+}
+
+/// 과제물 올리는 중 진행 창 (12 "과제물 올리기" · "새 버전 올리기"를 누른 뒤)
+/// 파일 이름 + 진행 막대 + 몇 % 올라갔는지 보여 준다.
+class _UploadProgressDialog extends StatelessWidget {
+  const _UploadProgressDialog({required this.fileName, required this.progress});
+
+  final String fileName;
+
+  /// 올라간 정도 (0.0 ~ 1.0)
+  final ValueNotifier<double> progress;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('과제물 올리는 중', style: AppTextStyles.title18),
+      content: ValueListenableBuilder<double>(
+        valueListenable: progress,
+        builder: (context, value, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              fileName,
+              style: AppTextStyles.body14,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: AppSpacing.gap),
+            LinearProgressIndicator(
+              value: value,
+              color: AppColors.primary,
+              backgroundColor: AppColors.border,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${(value * 100).round()}%',
+              style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
