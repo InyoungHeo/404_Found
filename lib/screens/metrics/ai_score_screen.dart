@@ -26,7 +26,7 @@ class AiScoreScreen extends StatelessWidget {
         final all = taskScores(tasks, evaluations);
         final teamAverage = averageScore(all);
         final metrics = sortLowFirst(
-          allMemberMetrics(TeamStore.members.value, tasks, evaluations),
+          allMemberMetrics(TeamStore.members.value, tasks, evaluations, TeamStore.now),
           (m) => m.aiAverage,
         );
 

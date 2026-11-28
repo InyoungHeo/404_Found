@@ -686,7 +686,7 @@ class _SummaryAnswer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tasks = TeamStore.tasks.value;
-    final deadline = deadlineRate(tasks).percent;
+    final deadline = deadlineRate(tasks, TeamStore.now).percent;
     final ai = averageScore(taskScores(tasks, TeamStore.evaluations.value));
     final unresolved = TeamStore.comments.value.values.fold<int>(
       0,

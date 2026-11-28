@@ -27,12 +27,12 @@ class OverallScoreScreen extends StatelessWidget {
         final evaluations = TeamStore.evaluations.value;
         final members = TeamStore.members.value;
 
-        final teamDeadline = deadlineRate(tasks).percent;
+        final teamDeadline = deadlineRate(tasks, TeamStore.now).percent;
         final teamAi = averageScore(taskScores(tasks, evaluations));
         final teamOverall = overallScore(teamDeadline, teamAi);
 
         final metrics = sortLowFirst(
-          allMemberMetrics(members, tasks, evaluations),
+          allMemberMetrics(members, tasks, evaluations, TeamStore.now),
           (m) => m.overall,
         );
 

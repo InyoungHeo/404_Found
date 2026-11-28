@@ -32,7 +32,7 @@ class MyMetricsScreen extends StatelessWidget {
       builder: (context, _) {
         final tasks = TeamStore.tasks.value;
         final me = TeamStore.myUid;
-        final deadline = memberDeadlineRate(tasks, me);
+        final deadline = memberDeadlineRate(tasks, me, TeamStore.now);
         final myScores = memberTaskScores(tasks, TeamStore.evaluations.value, me);
         final members = TeamStore.members.value;
 
@@ -124,7 +124,7 @@ class _DeadlineCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final percent = deadline.percent;
-    final late = deadline.late;
+    final late = deadline.missed; // 늦게 끝낸 것 + 지연 중인 것
     return NavyHeaderCard(
       title: '마감 준수율',
       actionText: '팀원별 보기',
@@ -148,7 +148,7 @@ class _DeadlineCard extends StatelessWidget {
                 child: Text(
                   percent == null
                       ? '아직 완료한 업무가 없어요'
-                      : '기한 내 완료 ${deadline.onTime} ÷ 완료 업무 ${deadline.done} · '
+                      : '${deadlineFormula(deadline)} · '
                           '${late == 0 ? '지연 없음' : '지연 $late건'}',
                   style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
                 ),

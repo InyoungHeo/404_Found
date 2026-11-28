@@ -1,10 +1,11 @@
 /// 평가지표 계산 규칙 (16~19).
 ///
 /// 팀이 가장 중요하게 보는 기능이라, 화면에 보이는 지표는 모두 여기서 계산한다.
-/// - 마감 준수율 = 기한 안에 끝낸 업무 ÷ 완료한 업무 (아직 안 끝난 업무는 빼고)
+/// - 마감 준수율 = 기한 안에 끝낸 업무 ÷ (완료한 업무 + 마감이 지났는데 아직 안 끝낸 업무)
+///   (마감 전인 업무는 빼고, 지연 중인 업무는 미준수로 센다)
 /// - AI 평가 점수 = 업무별 "최신" 평가 점수의 평균 (평가 안 받은 업무는 빼고)
 /// - 종합 점수 = (마감 준수율 + AI 평가 점수) ÷ 2, 소수 첫째 자리.
-///   평가받은 업무가 없으면 마감 준수율만, 완료한 업무가 없으면 AI 점수만 쓴다.
+///   평가받은 업무가 없으면 마감 준수율만, 마감 준수율을 셀 업무가 없으면 AI 점수만 쓴다.
 /// - 팀 종합 = (팀 마감 준수율 + 팀 AI 평균) ÷ 2 (팀원 종합의 평균과는 다를 수 있다)
 /// 테스트: test/metrics_logic_test.dart
 library;
@@ -16,7 +17,7 @@ import '../utils/date_utils.dart';
 
 /// 마감 준수율 결과
 class DeadlineRate {
-  const DeadlineRate(this.onTime, this.done);
+  const DeadlineRate(this.onTime, this.done, [this.overdue = 0]);
 
   /// 기한 안에 끝낸 업무 수
   final int onTime;
@@ -24,22 +25,49 @@ class DeadlineRate {
   /// 완료한 업무 수
   final int done;
 
+  /// 마감이 지났는데 아직 안 끝낸 업무 수 (미준수로 센다)
+  final int overdue;
+
   /// 늦게 끝낸 업무 수
   int get late => done - onTime;
 
-  /// 반올림한 퍼센트. 완료한 업무가 없으면 null (아직 계산할 수 없음)
-  int? get percent => done == 0 ? null : (onTime / done * 100).round();
+  /// 마감을 못 지킨 업무 수 = 늦게 끝낸 것 + 지연 중인 것
+  int get missed => late + overdue;
+
+  /// 계산에 들어가는 업무 수 = 완료 + 지연 중
+  int get counted => done + overdue;
+
+  /// 반올림한 퍼센트. 셀 업무가 없으면 null (아직 계산할 수 없음)
+  int? get percent => counted == 0 ? null : (onTime / counted * 100).round();
 }
 
 /// 업무 목록의 마감 준수율 (팀 전체)
-DeadlineRate deadlineRate(Iterable<Task> tasks) {
+/// now: 지금 시각 (마감이 지났는지 볼 때 쓴다. 화면에서는 TeamStore.now)
+DeadlineRate deadlineRate(Iterable<Task> tasks, DateTime now) {
   final done = tasks.where((t) => t.isDone).toList();
-  return DeadlineRate(done.where((t) => t.isOnTime).length, done.length);
+  final overdue = tasks.where((t) => t.isOverdue(now)).length;
+  return DeadlineRate(done.where((t) => t.isOnTime).length, done.length, overdue);
 }
 
 /// 한 팀원의 마감 준수율
-DeadlineRate memberDeadlineRate(List<Task> tasks, String uid) =>
-    deadlineRate(tasks.where((t) => t.assigneeId == uid));
+DeadlineRate memberDeadlineRate(List<Task> tasks, String uid, DateTime now) =>
+    deadlineRate(tasks.where((t) => t.assigneeId == uid), now);
+
+/// 화면에 보여줄 계산식 (예: 기한 내 3 ÷ 완료 4, 기한 내 3 ÷ (완료 4 + 지연 1))
+String deadlineFormula(DeadlineRate d) => d.overdue == 0
+    ? '기한 내 ${d.onTime} ÷ 완료 ${d.done}'
+    : '기한 내 ${d.onTime} ÷ (완료 ${d.done} + 지연 ${d.overdue})';
+
+/// 마감이 지났는데 아직 안 끝낸 업무 목록 (17 빨간 박스, 마감이 오래된 순)
+List<Task> overdueTasks(List<Task> tasks, String uid, DateTime now) =>
+    tasks.where((t) => t.assigneeId == uid && t.isOverdue(now)).toList()
+      ..sort((a, b) => a.dueAt.compareTo(b.dueAt));
+
+/// 지연 중인 업무가 마감에서 며칠 지났는지 (최소 1일)
+int overdueDays(Task task, DateTime now) {
+  final days = dateOnly(now).difference(dateOnly(task.dueAt)).inDays;
+  return days < 1 ? 1 : days;
+}
 
 /// 늦게 끝낸 업무 목록 (17 빨간 박스)
 List<Task> lateTasks(List<Task> tasks, String uid) => tasks
@@ -140,11 +168,12 @@ List<MemberMetrics> allMemberMetrics(
   List<TeamMember> members,
   List<Task> tasks,
   Map<String, List<AiEvaluation>> evaluations,
+  DateTime now,
 ) => [
       for (final m in members)
         MemberMetrics(
           member: m,
-          deadline: memberDeadlineRate(tasks, m.uid),
+          deadline: memberDeadlineRate(tasks, m.uid, now),
           scores: memberTaskScores(tasks, evaluations, m.uid),
         ),
     ];
