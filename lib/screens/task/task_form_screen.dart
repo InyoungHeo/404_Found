@@ -10,6 +10,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 10 새 업무 · 수정 (피그마 화면 10)
 ///
@@ -296,6 +297,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           dueAt: _dueAt,
           reminders: reminders,
           difficulty: _difficulty,
+          // 난이도 선택을 취소했으면 저장된 난이도도 지운다
+          clearDifficulty: _difficulty == null,
           requiredRoles: _requiredRoles,
         );
 
@@ -310,7 +313,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       debugPrint('업무 저장 오류: $e');
       if (!mounted) return;
 
-      _snack('저장에 실패했어요. 다시 시도해 주세요.');
+      _snack(friendlyError('저장에 실패했어요.', e));
     } finally {
       if (mounted) {
         setState(() {
@@ -389,8 +392,14 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                     label: _difficultyLabel(d),
                     selected: _difficulty == d,
                     onTap: () => setState(() {
-                      _difficulty = d;
-                      _difficultyTouched = true;
+                      if (_difficulty == d) {
+                        // 고른 칩을 다시 누르면 선택 취소 → "안 정함" (AI 제안을 다시 받을 수 있음)
+                        _difficulty = null;
+                        _difficultyTouched = false;
+                      } else {
+                        _difficulty = d;
+                        _difficultyTouched = true;
+                      }
                       // 이미 추천을 받았으면 바뀐 난이도로 다시 계산
                       if (_recommendation != null) _recalculate();
                     }),

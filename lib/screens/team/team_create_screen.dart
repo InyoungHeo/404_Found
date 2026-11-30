@@ -11,6 +11,7 @@ import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../utils/validators.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 04 팀 만들기 (피그마 화면 04)
 ///
@@ -78,7 +79,7 @@ class _TeamCreateScreenState extends State<TeamCreateScreen> {
       debugPrint('팀 만들기 오류: $e');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('팀을 만들지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.')),
+        SnackBar(content: Text(friendlyError('팀을 만들지 못했어요.', e))),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

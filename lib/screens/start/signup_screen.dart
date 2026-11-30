@@ -9,6 +9,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/validators.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 02 회원가입 → TeamA+ 프로필 설정
 class SignupScreen extends StatefulWidget {
@@ -80,7 +81,7 @@ class _SignupScreenState extends State<SignupScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('프로필 등록에 실패했어요. 다시 시도해 주세요.')),
+        SnackBar(content: Text(friendlyError('프로필 등록에 실패했어요.', e))),
       );
     } finally {
       if (mounted) {

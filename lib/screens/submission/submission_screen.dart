@@ -14,6 +14,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 12 과제물 (피그마 화면 12, 12-1, 12-2)
 ///
@@ -105,6 +106,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
     );
 
     Submission? added;
+    Object? uploadError; // 실패했을 때 원인 (안내 문구에 씀)
     try {
       added = await TeamStore.addSubmission(
         _taskId,
@@ -114,6 +116,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
       );
     } catch (e) {
       debugPrint('과제물 올리기 오류: $e');
+      uploadError = e;
     } finally {
       _uploading = false;
       if (mounted) Navigator.of(context, rootNavigator: true).pop(); // 진행 창 닫기
@@ -121,7 +124,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
     if (!mounted) return;
 
     if (added == null) {
-      _snack('과제물을 올리지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+      _snack(friendlyError('과제물을 올리지 못했어요.', uploadError ?? '알 수 없음'));
       return;
     }
     setState(() {
@@ -145,7 +148,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
       );
     } catch (e) {
       debugPrint('댓글 저장 오류: $e');
-      if (mounted) _snack('댓글을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+      if (mounted) _snack(friendlyError('댓글을 저장하지 못했어요.', e));
       return; // 실패하면 쓴 글은 지우지 않고 남겨 둔다
     }
     if (!mounted) return;
@@ -239,7 +242,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
       }
     } catch (e) {
       debugPrint('과제물 내려받기 오류: $e');
-      if (mounted) _snack('PDF를 내려받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+      if (mounted) _snack(friendlyError('PDF를 내려받지 못했어요.', e));
     } finally {
       _downloading = false;
     }
@@ -279,7 +282,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
       await TeamStore.deleteSubmission(_taskId, submission);
     } catch (e) {
       debugPrint('과제물 삭제 오류: $e');
-      if (mounted) _snack('과제물을 삭제하지 못했어요. 다시 시도해 주세요.');
+      if (mounted) _snack(friendlyError('과제물을 삭제하지 못했어요.', e));
       return;
     }
     if (!mounted) return;
@@ -326,7 +329,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
       await TeamStore.deleteComment(_taskId, comment.id);
     } catch (e) {
       debugPrint('댓글 삭제 오류: $e');
-      if (mounted) _snack('댓글을 삭제하지 못했어요. 다시 시도해 주세요.');
+      if (mounted) _snack(friendlyError('댓글을 삭제하지 못했어요.', e));
       return;
     }
     if (!mounted) return;
@@ -463,7 +466,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
                     onReply: () => _startReply(threads[i].comment),
                     onToggleResolved: () => TeamStore.toggleResolved(_taskId, threads[i].comment.id).catchError((Object e) {
                       debugPrint('해결 표시 저장 오류: $e');
-                      if (mounted) _snack('해결 표시를 저장하지 못했어요. 다시 시도해 주세요.');
+                      if (mounted) _snack(friendlyError('해결 표시를 저장하지 못했어요.', e));
                     }),
                     onDelete: _confirmDeleteComment,
                   ),

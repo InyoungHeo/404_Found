@@ -9,6 +9,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 11 업무 상세 (피그마 화면 11)
 ///
@@ -233,7 +234,7 @@ class _Detail extends StatelessWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('담당자 변경에 실패했어요. 다시 시도해 주세요.')),
+          SnackBar(content: Text(friendlyError('담당자 변경에 실패했어요.', e))),
         );
     }
   }
@@ -308,7 +309,7 @@ class _Detail extends StatelessWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('업무 삭제에 실패했어요. 다시 시도해 주세요.')),
+          SnackBar(content: Text(friendlyError('업무 삭제에 실패했어요.', e))),
         );
     }
   }
