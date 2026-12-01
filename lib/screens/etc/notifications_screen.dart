@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/team_store.dart';
+import '../../data/temp_store.dart';
 import '../../models/models.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
@@ -91,7 +92,14 @@ class _NotificationTile extends StatelessWidget {
   void _open(BuildContext context) {
     TeamStore.markRead(notification.id);
     final link = notification.link;
-    if (link != null) context.push(link);
+    if (link == null) return;
+    // 다른 팀 알림이면 그 팀을 먼저 연다 (그래야 업무를 찾을 수 있다)
+    final teamId = notification.teamId;
+    if (teamId != null && teamId != TeamStore.team.value.id) {
+      final other = TempStore.teamById(teamId);
+      if (other != null) TeamStore.openTeam(other);
+    }
+    context.push(link);
   }
 
   @override
