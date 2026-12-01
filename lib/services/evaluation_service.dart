@@ -9,7 +9,8 @@ import '../models/evaluation.dart';
 /// ```
 /// teams/{teamId}/tasks/{taskId}/evaluations/{evaluationId}
 ///   submissionVersion, criteriaVersion, items[name·weight·score·evidence·page·note·needsCheck],
-///   totalScore(코드가 계산), suggestions, createdBy, createdAt(서버 시각)
+///   totalScore(코드가 계산), suggestions(요약 문장),
+///   improvements[location·page·problem·fix·summary](15-1 상세보기), createdBy, createdAt(서버 시각)
 /// ```
 /// 화면은 이 서비스를 직접 부르지 않고 TeamStore(addEvaluation)를 통해 쓴다.
 class EvaluationService {

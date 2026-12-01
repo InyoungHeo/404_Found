@@ -147,6 +147,60 @@ class EvaluationItem {
       };
 }
 
+/// 주요 개선사항 하나 (15-1 상세보기)
+/// 예: 표 2·3 (p.4) / 문제점: 데이터 출처가 없어요 / 개선 방향: 표 아래에 출처를 적어 주세요
+class EvaluationImprovement {
+  const EvaluationImprovement({
+    required this.location,
+    required this.problem,
+    required this.fix,
+    this.page,
+    this.summary = '',
+  });
+
+  /// 수정할 부분 (문제가 있는 내용이나 위치, 예: 표 2·3, 결론 앞 한계 서술)
+  final String location;
+
+  /// 쪽 번호 (모르면 null)
+  final int? page;
+
+  /// 문제점: 무엇이 부족하거나 잘못되었는지
+  final String problem;
+
+  /// 개선 방향: 어떻게 고치거나 보완하면 되는지
+  final String fix;
+
+  /// 15 첫 화면 3줄 요약에 쓰는 한두 문장
+  final String summary;
+
+  /// 카드 제목 (예: 표 2·3 (p.4))
+  String get title {
+    // AI가 "5. 결론", "3.2 이용 목적"처럼 장·절 번호를 붙여 주면 카드 번호(1. 2. …)와 겹쳐서 뗀다
+    // (점이 있는 번호 + 띄어쓰기만 뗀다. "2025 자료", "3.5배 증가" 같은 건 그대로 둔다)
+    final cleaned = location.trim().replaceFirst(RegExp(r'^(\d+\.)+\d*\s+'), '');
+    final base = cleaned.isEmpty ? '개선할 부분' : cleaned;
+    return page == null ? base : '$base (p.$page)';
+  }
+
+  factory EvaluationImprovement.fromMap(Map<String, dynamic> map) {
+    return EvaluationImprovement(
+      location: map['location'] as String? ?? '',
+      page: map['page'] is num && readInt(map['page']) > 0 ? readInt(map['page']) : null,
+      problem: map['problem'] as String? ?? '',
+      fix: map['fix'] as String? ?? '',
+      summary: map['summary'] as String? ?? '',
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'location': location,
+        'page': page,
+        'problem': problem,
+        'fix': fix,
+        'summary': summary,
+      };
+}
+
 /// AI 평가 결과 (Firestore: teams/{teamId}/tasks/{taskId}/evaluations/{id})
 ///
 /// AI 평가 결과(15), 팀원별 AI 평가 점수(18), 종합 점수(19)에서 쓴다.
@@ -159,6 +213,7 @@ class AiEvaluation {
     required this.criteriaVersion,
     required this.items,
     this.suggestions = const [],
+    this.improvements = const [],
     this.createdAt,
   });
 
@@ -172,8 +227,27 @@ class AiEvaluation {
 
   final List<EvaluationItem> items;
 
-  /// "이렇게 고치면 점수가 올라가요" 제안
+  /// 주요 개선사항 한두 문장 요약 (15 첫 화면, 지표 화면 "개선점 N개")
   final List<String> suggestions;
+
+  /// 주요 개선사항 (수정할 부분 · 문제점 · 개선 방향) — 15-1 상세보기
+  /// 항목별 점수(items)는 지표(16·18·19) 계산에 쓰여서 계속 저장하지만 화면에는 안 보여준다.
+  final List<EvaluationImprovement> improvements;
+
+  /// 상세보기에 보여줄 개선사항.
+  /// 예전에 저장된 평가(improvements 없음)는 요약 문장을 "개선 방향"으로만 보여준다.
+  List<EvaluationImprovement> get improvementList => improvements.isNotEmpty
+      ? improvements
+      : [
+          for (final s in suggestions)
+            EvaluationImprovement(location: '', problem: '', fix: s, summary: s),
+        ];
+
+  /// 15 첫 화면 요약 줄 (개선사항마다 한 줄)
+  List<String> get summaryLines => [
+        for (final i in improvementList)
+          i.summary.trim().isNotEmpty ? i.summary.trim() : i.fix.trim(),
+      ];
 
   final DateTime? createdAt;
 
@@ -196,6 +270,12 @@ class AiEvaluation {
               .toList()
           : const [],
       suggestions: readStringList(map['suggestions']),
+      improvements: map['improvements'] is List
+          ? (map['improvements'] as List)
+              .whereType<Map>()
+              .map((m) => EvaluationImprovement.fromMap(Map<String, dynamic>.from(m)))
+              .toList()
+          : const [],
       createdAt: readDate(map['createdAt']),
     );
   }
@@ -206,6 +286,7 @@ class AiEvaluation {
         'items': items.map((i) => i.toMap()).toList(),
         'totalScore': totalScore,
         'suggestions': suggestions,
+        'improvements': improvements.map((i) => i.toMap()).toList(),
         'createdAt': createdAt,
       };
 }

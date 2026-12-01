@@ -164,6 +164,14 @@ final appRouter = GoRouter(
             version: int.tryParse(state.uri.queryParameters['v'] ?? ''),
           ),
         ),
+        GoRoute(
+          path: 'result-detail',
+          // 15-1 상세보기. ?v=1 이면 v1 평가
+          builder: (context, state) => EvaluationDetailScreen(
+            taskId: _id(state, 'taskId'),
+            version: int.tryParse(state.uri.queryParameters['v'] ?? ''),
+          ),
+        ),
       ],
     ),
 

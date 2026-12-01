@@ -95,7 +95,7 @@ class TaskScoreRow extends StatelessWidget {
     final diff = score.diff;
     final detail = diff != null
         ? 'v${e.submissionVersion} · v${e.submissionVersion - 1}보다 ${diff >= 0 ? '+' : ''}$diff'
-        : 'v${e.submissionVersion} · ${e.suggestions.isEmpty ? '개선점 없음' : '개선점 ${e.suggestions.length}개'}';
+        : 'v${e.submissionVersion} · ${e.improvementList.isEmpty ? '개선점 없음' : '개선점 ${e.improvementList.length}개'}';
     return InkWell(
       onTap: () => context.push(Routes.evaluationResult(score.task.id, version: e.submissionVersion)),
       child: Padding(
