@@ -29,6 +29,7 @@ class AppNotification {
     required this.title,
     this.body = '',
     this.link,
+    this.teamId,
     this.read = false,
     this.createdAt,
   });
@@ -45,6 +46,9 @@ class AppNotification {
   /// 눌렀을 때 갈 화면 주소 (Routes 값)
   final String? link;
 
+  /// 어느 팀 알림인지 (담당자·마감 변경 알림). 다른 팀을 보고 있을 때 눌러도 그 팀을 열고 이동한다.
+  final String? teamId;
+
   /// 읽었는지
   final bool read;
 
@@ -57,6 +61,7 @@ class AppNotification {
       title: map['title'] as String? ?? '',
       body: map['body'] as String? ?? '',
       link: map['link'] as String?,
+      teamId: map['teamId'] as String?,
       read: map['read'] as bool? ?? false,
       createdAt: readDate(map['createdAt']),
     );
@@ -67,6 +72,7 @@ class AppNotification {
         'title': title,
         'body': body,
         'link': link,
+        'teamId': teamId,
         'read': read,
         'createdAt': createdAt,
       };

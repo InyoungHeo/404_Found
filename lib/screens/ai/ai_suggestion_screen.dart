@@ -14,9 +14,9 @@ import '../../widgets/widgets.dart';
 /// 팀 홈(08)의 AI 제안 카드를 누르면 뒤 화면 위에 남색 막(50%) + 아래 바텀시트로 열린다.
 /// - "AI 제안 · 이렇게 바꿀까요?" → 표(업무 / 담당자 / 마감: 지금 → 제안)
 /// - 이유 목록
-/// - "승인하면 팀원 B에게 알림 · 팀장만 승인"
+/// - "승인하면 팀원 B에게 알림"
 /// - 취소(뒤로) / 고쳐서 적용(→ 10 업무 수정) / 승인(→ 업무 변경 후 08)
-/// 승인은 팀장만 할 수 있다. 팀장이 아니면 승인 버튼이 흐리게 보인다.
+/// 승인은 팀원 누구나 할 수 있다 (업무 담당자 변경과 같은 규칙).
 class AiSuggestionScreen extends StatelessWidget {
   const AiSuggestionScreen({super.key});
 
@@ -69,8 +69,6 @@ class _Sheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final task = TeamStore.taskById(suggestion.taskId);
-    final isLeader = TeamStore.iAmLeader;
-    final leaderName = TeamStore.memberName(TeamStore.team.value.ownerId);
     // 알림 받을 사람: 담당자가 바뀌면 새 담당자
     final newAssignee = suggestion.changes.where((c) => c.field == 'assigneeId').firstOrNull?.after;
 
@@ -133,15 +131,14 @@ class _Sheet extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          Text(
-            [
-              if (newAssignee != null) '승인하면 $newAssignee에게 알림',
-              isLeader ? '팀장만 승인' : '팀장($leaderName)만 승인할 수 있어요',
-            ].join(' · '),
-            textAlign: TextAlign.center,
-            style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
-          ),
+          if (newAssignee != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              '승인하면 $newAssignee에게 알림',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+            ),
+          ],
           const SizedBox(height: 14),
           Row(
             children: [
@@ -167,7 +164,7 @@ class _Sheet extends StatelessWidget {
               Expanded(
                 child: AppButton(
                   label: '승인',
-                  onPressed: isLeader && task != null ? () => _approve(context) : null,
+                  onPressed: task != null ? () => _approve(context) : null,
                 ),
               ),
             ],

@@ -119,6 +119,31 @@ class NotificationService {
     );
   }
 
+  /// 팀원 알림함에 "변경" 알림 쓰기 (담당자·마감이 바뀌었을 때, 앱이 직접 저장 — 푸시는 없음)
+  ///
+  /// users/{받는 사람}/notifications 에 저장되면 그 사람 앱의 26 알림·종 빨간 점에 실시간으로 보인다.
+  /// 보안 규칙: 같은 팀 팀원끼리만, 종류는 change만, createdBy는 보낸 사람 본인이어야 저장된다.
+  static Future<void> sendChangeNotice({
+    required String toUid,
+    required String teamId,
+    required String title,
+    required String body,
+    String? link,
+  }) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null || toUid.isEmpty || toUid == uid) return; // 나한테는 안 보낸다
+    await _firestore.collection('users').doc(toUid).collection('notifications').add({
+      'type': NotificationType.change.name,
+      'title': title,
+      'body': body,
+      'link': link,
+      'teamId': teamId,
+      'createdBy': uid,
+      'read': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   /// 읽음 표시를 Firestore에 저장 (26에서 누르거나 "모두 읽음")
   /// 앱 안에서 만든 알림('n-')은 Firestore에 없어서 건너뛴다.
   static Future<void> markRead(List<String> ids) async {

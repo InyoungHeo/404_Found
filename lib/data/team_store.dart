@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../logic/schedule_logic.dart';
 import '../logic/task_logic.dart';
+import '../utils/date_utils.dart';
 import '../models/models.dart';
 import '../services/comment_service.dart';
 import '../services/evaluation_service.dart';
@@ -524,9 +525,58 @@ class TeamStore {
     await TaskService.createTask(teamId: team.value.id, task: task);
   }
 
-  /// 업무 수정 (10 업무 수정, 11 담당자 변경, 24 AI 제안 승인)
+  /// 업무 수정 (10 업무 수정, 09 완료 체크, 24 AI 제안 승인)
+  /// 저장한 뒤 담당자·마감이 바뀌었으면 관련 팀원 알림함에 "변경" 알림을 넣는다 (_notifyTaskChange).
   static Future<void> updateTask(Task task) async {
+    final before = taskById(task.id); // 바뀌기 전 (비교용)
     await TaskService.updateTask(teamId: team.value.id, task: task);
+    if (before != null) {
+      // 알림은 덤이라, 실패해도 업무 저장은 성공으로 둔다
+      _notifyTaskChange(before, task).catchError((Object e) {
+        debugPrint('변경 알림 보내기 오류: $e');
+      });
+    }
+  }
+
+  /// 담당자·마감 변경 알림 (26 알림함에만, 푸시 없음). 바꾼 사람 본인에게는 보내지 않는다.
+  /// - 담당자가 바뀜 → 새 담당자: "담당자가 됐어요" / 원래 담당자: "담당자가 ○○로 바뀌었어요"
+  /// - 마감이 바뀜 → 지금 담당자: "마감이 ○○로 바뀌었어요" (새 담당자면 위 알림에 마감도 같이 적는다)
+  static Future<void> _notifyTaskChange(Task before, Task after) async {
+    final assigneeChanged = before.assigneeId != after.assigneeId;
+    final dueChanged = before.dueAt != after.dueAt;
+    if (!assigneeChanged && !dueChanged) return; // 완료 체크·제목 수정 등은 알림 없음
+
+    final teamId = team.value.id;
+    final link = '/tasks/${after.id}';
+    final due = formatMonthDayWeekdayTime(after.dueAt);
+    final body = '변경 · ${team.value.name} · ${memberName(myUid)}님이 바꿨어요';
+    final sends = <Future<void>>[];
+
+    if (assigneeChanged) {
+      sends.add(NotificationService.sendChangeNotice(
+        toUid: after.assigneeId,
+        teamId: teamId,
+        title: '[${after.title}] 담당자가 됐어요 · 마감 $due',
+        body: body,
+        link: link,
+      ));
+      sends.add(NotificationService.sendChangeNotice(
+        toUid: before.assigneeId,
+        teamId: teamId,
+        title: '[${after.title}] 담당자가 ${memberName(after.assigneeId)}(으)로 바뀌었어요',
+        body: body,
+        link: link,
+      ));
+    } else if (dueChanged) {
+      sends.add(NotificationService.sendChangeNotice(
+        toUid: after.assigneeId,
+        teamId: teamId,
+        title: '[${after.title}] 마감이 $due로 바뀌었어요',
+        body: body,
+        link: link,
+      ));
+    }
+    await Future.wait(sends);
   }
 
   /// 업무 삭제 (11 ··· 메뉴)
@@ -935,6 +985,7 @@ class TeamStore {
     title: n.title,
     body: n.body,
     link: n.link,
+    teamId: n.teamId,
     read: true,
     createdAt: n.createdAt,
   );
