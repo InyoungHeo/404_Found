@@ -18,6 +18,7 @@ import '../theme/app_text_styles.dart';
 ///   done: task.isDone,
 ///   onToggle: () => _toggle(task),
 ///   onTap: () => context.push('/tasks/${task.id}'),
+///   canToggle: task.assigneeId == TeamStore.myUid, // 담당자 본인만 완료 체크
 /// )
 /// ```
 class TaskRow extends StatelessWidget {
@@ -29,6 +30,7 @@ class TaskRow extends StatelessWidget {
     required this.done,
     this.onToggle,
     this.onTap,
+    this.canToggle = true,
   });
 
   final String title;
@@ -47,6 +49,10 @@ class TaskRow extends StatelessWidget {
 
   /// 줄을 눌렀을 때
   final VoidCallback? onTap;
+
+  /// 완료 체크를 할 수 있는 줄인지 (false면 동그라미를 흐리게 — 담당자가 아닌 업무)
+  /// 흐려도 누를 수는 있어서, 화면이 onToggle에서 "담당자만 완료할 수 있어요" 안내를 띄운다.
+  final bool canToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -68,14 +74,21 @@ class TaskRow extends StatelessWidget {
               Semantics(
                 button: true,
                 checked: done,
-                label: done ? '완료 취소' : '완료로 표시',
+                label: !canToggle
+                    ? '담당자만 완료할 수 있어요'
+                    : (done ? '완료 취소' : '완료로 표시'),
                 child: InkResponse(
                   onTap: onToggle,
                   radius: 20,
                   child: SizedBox(
                     width: 24,
                     height: 40,
-                    child: Center(child: _CheckCircle(done: done)),
+                    child: Center(
+                      child: Opacity(
+                        opacity: canToggle ? 1 : 0.35,
+                        child: _CheckCircle(done: done),
+                      ),
+                    ),
                   ),
                 ),
               ),

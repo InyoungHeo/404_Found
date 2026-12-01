@@ -16,7 +16,9 @@ import '../../utils/error_message.dart';
 /// - 위쪽 "할 일 N / 완료 N" 막대로 목록을 바꾼다.
 /// - "내 업무만"을 켜면 내가 담당한 업무만 보인다.
 /// - 왼쪽 동그라미를 누르면 바로 완료 처리된다 (Firestore에 저장되어 팀원에게 실시간 반영).
-/// - 방금 완료한 업무는 할 일 목록에 잠깐 남아서 "되돌리기"를 할 수 있다.
+///   완료 체크(되돌리기 포함)는 **담당자 본인만** 할 수 있다. 남의 업무 동그라미는 흐리게 보이고, 누르면 안내만 뜬다.
+/// - 완료하면 바로 완료 탭으로 옮겨지고 "완료했어요" 안내가 뜬다.
+///   완료를 푸는 건 완료 탭에서 동그라미를 누를 때만 (줄을 누르면 11 업무 상세로 간다)
 /// - 오른쪽 아래 + 버튼 → 10 새 업무
 class TaskListScreen extends StatefulWidget {
   const TaskListScreen({super.key});
@@ -32,9 +34,6 @@ class _TaskListScreenState extends State<TaskListScreen> {
   /// 내 업무만 보기
   bool _onlyMine = false;
 
-  /// 이 화면에서 방금 완료한 업무 id (할 일 목록에 "되돌리기"로 남겨 둔다)
-  final Set<String> _justDone = {};
-
   /// 완료 처리 중인 업무 id (중복 클릭 방지)
   final Set<String> _processing = {};
 
@@ -43,33 +42,39 @@ class _TaskListScreenState extends State<TaskListScreen> {
     // 같은 업무를 연속으로 누르는 것 방지
     if (_processing.contains(task.id)) return;
 
-    final wasJustDone = _justDone.contains(task.id);
+    // 완료 체크는 담당자 본인만 (마감 준수율이 본인 기록이 되도록)
+    if (task.assigneeId != TeamStore.myUid) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('담당자(${TeamStore.memberName(task.assigneeId)})만 완료할 수 있어요'),
+          ),
+        );
+      return;
+    }
 
-    setState(() {
-      _processing.add(task.id);
-
-      // 할 일 탭에서 완료하면 "방금 완료"로 기억하고, 되돌리면 지운다.
-      if (!task.isDone && _tab == 0) {
-        _justDone.add(task.id);
-      } else {
-        _justDone.remove(task.id);
-      }
-    });
+    final wasDone = task.isDone;
+    setState(() => _processing.add(task.id));
 
     try {
       await TeamStore.toggleDone(task.id);
+      if (!mounted) return;
+      // 완료하면 할 일에서 빠지고 완료 탭으로 옮겨진다 → 어디로 갔는지 알려 준다
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              wasDone
+                  ? '[${task.title}] 할 일로 되돌렸어요'
+                  : '[${task.title}] 완료했어요 · 완료 탭으로 옮겼어요',
+            ),
+          ),
+        );
     } catch (e) {
       debugPrint('업무 완료 처리 오류: $e');
-      // Firestore 저장 실패 시 화면 상태 복구
       if (!mounted) return;
-
-      setState(() {
-        if (wasJustDone) {
-          _justDone.add(task.id);
-        } else {
-          _justDone.remove(task.id);
-        }
-      });
 
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -88,7 +93,6 @@ class _TaskListScreenState extends State<TaskListScreen> {
   void _changeTab(int index) {
     setState(() {
       _tab = index;
-      _justDone.clear(); // 탭을 바꾸면 "방금 완료" 줄은 완료 탭으로 옮겨진다.
     });
   }
 
@@ -110,13 +114,10 @@ class _TaskListScreenState extends State<TaskListScreen> {
         final todo = all.where((t) => !t.isDone).toList();
         final done = all.where((t) => t.isDone).toList();
 
-        // 할 일 탭: 할 일 + 방금 완료한 것 (마감 순)
+        // 할 일 탭: 할 일 (마감 순)
         // 완료 탭: 최근에 완료한 것부터
         final shown = _tab == 0
-            ? sortByDue([
-                ...todo,
-                ...done.where((t) => _justDone.contains(t.id)),
-              ])
+            ? sortByDue(todo)
             : ([...done]..sort(
                 (a, b) => (b.completedAt ?? b.dueAt).compareTo(
                   a.completedAt ?? a.dueAt,
@@ -217,18 +218,6 @@ class _TaskListScreenState extends State<TaskListScreen> {
   }
 
   Widget _buildRow(BuildContext context, Task task, DateTime today) {
-    // 방금 완료한 업무: "완료 처리됨" + 되돌리기
-    if (_justDone.contains(task.id) && task.isDone) {
-      return TaskRow(
-        title: task.title,
-        subtitle: '완료 처리됨 · 팀원에게 바로 반영돼요',
-        dueLabel: '되돌리기',
-        done: true,
-        onToggle: _processing.contains(task.id) ? null : () => _toggle(task),
-        onTap: _processing.contains(task.id) ? null : () => _toggle(task),
-      );
-    }
-
     final latest = TeamStore.latestSubmission(task.id);
     final file = latest == null ? '과제물 없음' : '과제물 v${latest.version}';
 
@@ -239,6 +228,8 @@ class _TaskListScreenState extends State<TaskListScreen> {
       done: task.isDone,
       onToggle: _processing.contains(task.id) ? null : () => _toggle(task),
       onTap: () => context.push(Routes.taskDetail(task.id)),
+      // 담당자가 아니면 동그라미를 흐리게 (눌러도 안내만 뜬다)
+      canToggle: task.assigneeId == TeamStore.myUid,
     );
   }
 

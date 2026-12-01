@@ -131,7 +131,7 @@ class _TeamCreateScreenState extends State<TeamCreateScreen> {
                   suffixIcon: const Icon(Icons.calendar_today_outlined, size: 20),
                 ),
                 const SizedBox(height: 18),
-                const AppNotice('만든 사람이 팀장이 돼요. 팀장은 업무 삭제, AI 제안 승인 권한을 가져요.'),
+                const AppNotice('만든 사람이 팀장이 돼요. 팀장은 AI 제안 승인 권한을 가져요. 업무는 팀원 누구나 만들고 지울 수 있고, 완료 체크는 담당자 본인만 할 수 있어요.'),
                 if (created != null) ...[
                   const SizedBox(height: 18),
                   _InviteCodeCard(code: created.inviteCode, onCopy: _copyCode),
