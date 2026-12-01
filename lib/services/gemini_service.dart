@@ -645,13 +645,18 @@ class GeminiService {
       ));
     }
 
-    // 6. 주요 개선 사항 (최대 5개)
-    final suggestions = (data['suggestions'] as List? ?? [])
-        .whereType<String>()
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
+    // 6. 주요 개선사항 (수정할 부분 · 문제점 · 개선 방향, 최대 5개)
+    final improvements = (data['improvements'] as List? ?? [])
+        .whereType<Map>()
+        .map((m) => EvaluationImprovement.fromMap(Map<String, dynamic>.from(m)))
+        .where((i) => i.problem.trim().isNotEmpty || i.fix.trim().isNotEmpty)
         .take(5)
         .toList();
+    // 첫 화면 요약 문장 (요약이 비었으면 개선 방향으로)
+    final suggestions = [
+      for (final i in improvements)
+        i.summary.trim().isNotEmpty ? i.summary.trim() : i.fix.trim(),
+    ];
 
     return AiEvaluation(
       id: '', // Firestore에 저장할 때 정해짐
@@ -659,6 +664,7 @@ class GeminiService {
       criteriaVersion: criteriaVersion,
       items: items,
       suggestions: suggestions,
+      improvements: improvements,
       createdAt: DateTime.now(),
     );
   }
@@ -824,13 +830,24 @@ const _evaluationRuleTemplate = r'''
   - evidence: 그 점수의 근거가 되는 PDF 속 핵심 문장 하나를 고치지 말고 그대로 인용해. 80자를 넘으면 앞부분만 그대로 써. 근거를 찾지 못하면 빈 문자열로 둬.
   - page: 근거가 있는 PDF 쪽 번호. 모르면 0.
   - note: 그 항목에 대한 의견 한 문장(40자 이내). 근거를 찾지 못했으면 "확인 불가: (이유)"로 써.
-- suggestions: 사용자에게 보여줄 주요 개선 사항이야. 실제로 고쳐야 하는 것만 점수에 영향이 큰 순서대로 5개 이내.
-  - 각 항목은 1~2문장의 부드러운 해요체로 써. 어디를 어떻게 고치면 되는지와, 왜 중요한지(어느 항목 점수에 영향을 줬는지, 교수님 강조사항인지)를 담아.
-  - 예시: "표 2·3에 데이터 출처(기관명, 연도)를 적어 주세요. 근거와 자료 활용 점수가 가장 많이 깎인 부분이에요."
-  - 예시: "한계점 뒤에 보완 방안을 1문단 추가해 보세요. 교수님 강조사항이에요."
-  - 같은 원인에서 생긴 문제는 하나로 묶고, 잘 된 부분이나 사소한 표현 문제로 목록을 늘리지 마.
-  - 고칠 것이 없으면 빈 목록으로 둬.
-- 총점, 종합 소감, 서론과 결론은 쓰지 마.
+- items는 총점 계산과 평가 지표에 쓰이고 사용자 화면에는 그대로 보이지 않아. 그래도 점수를 정확하게 내기 위해 빠짐없이 꼼꼼하게 채점해. 화면에 안 보인다고 평가 과정을 생략하지 마.
+- improvements: 사용자 화면에 보여줄 "주요 개선사항"이야. 제출물에서 실제로 수정하거나 보완해야 하는 것만, 중요도(점수에 미치는 영향)가 높은 순서대로 써.
+  - 각 항목의 칸:
+    - location: 수정할 부분. 문제가 있는 내용이나 위치를 15자 이내로 (예: "표 2·3", "결론 앞 한계 서술", "그림 4 해석"). 장·절 번호("5.", "3.2")는 붙이지 마.
+    - page: 그 부분이 있는 PDF 쪽 번호. 모르거나 문서 전체에 해당하면 0.
+    - problem: 문제점. 무엇이 부족하거나 잘못되었는지 해요체 1문장 (예: "데이터 출처(기관명, 연도)가 없어 근거를 확인할 수 없어요.")
+    - fix: 개선 방향. 어떻게 고치거나 보완하면 되는지 구체적인 해요체 1문장 (예: "표 아래에 '출처: 통계청, 2024'처럼 출처를 적어 주세요.")
+    - summary: 결과 첫 화면에 보여줄 요약. 어디를 어떻게 고치면 되는지와 왜 중요한지(어느 항목 점수에 영향을 줬는지, 교수님 강조사항인지)를 해요체 1~2문장으로 (예: "표 2·3에 데이터 출처(기관명, 연도)를 적어 주세요. 근거와 자료 활용 점수가 가장 많이 깎인 부분이에요.")
+  - 작성 원칙:
+    1. 점수에 영향을 미치는 핵심 문제를 먼저 써.
+    2. 핵심 요구사항 누락, 내용 오류, 논리적 문제, 근거 부족처럼 중요한 개선사항을 중심으로 써.
+    3. 같은 원인에서 생긴 문제는 하나로 묶어.
+    4. 이미 충분히 잘 된 부분은 쓰지 마.
+    5. 사소한 표현 수정이나 경미한 문제만으로 목록을 늘리지 마.
+    6. 구체적이되 간결하고 명확하게 써.
+    7. 원칙적으로 5개 이내. 중요한 문제가 5개를 넘으면 점수에 미치는 영향이 큰 것부터 5개만 써.
+    8. 고칠 것이 없으면 빈 목록으로 둬. (화면에 "주요 개선사항: 없음"으로 보여.)
+- 총점, 종합 평가·소감, 항목별 세부 평가와 감점 내역, 별도의 최종 의견, 서론과 결론은 쓰지 마.
 
 [최종 점검] 답하기 전에 확인해.
 핵심 요구사항을 빠짐없이 봤는지, 과제 유형에 맞는 기준을 적용했는지, 교수님 강조사항을 반영했는지, 필수 요구사항 누락이 점수에 반영됐는지, 기본만 한 과제와 완성도 높은 과제를 구분했는지, 없는 내용을 충족으로 보지 않았는지, 중복 감점하지 않았는지, 점수와 근거가 일치하는지, 배점 합계가 100인지.
@@ -852,8 +869,14 @@ final _evaluationSchema = Schema.object(properties: {
       'note': Schema.string(description: '한 문장 의견, 근거 없으면 확인 불가'),
     }),
   ),
-  'suggestions': Schema.array(
-    items: Schema.string(description: '해요체 1~2문장 개선 사항'),
+  'improvements': Schema.array(
+    items: Schema.object(properties: {
+      'location': Schema.string(description: '수정할 부분, 15자 이내'),
+      'page': Schema.integer(description: '쪽 번호, 모르면 0'),
+      'problem': Schema.string(description: '문제점, 해요체 1문장'),
+      'fix': Schema.string(description: '개선 방향, 해요체 1문장'),
+      'summary': Schema.string(description: '첫 화면 요약, 해요체 1~2문장'),
+    }),
   ),
 });
 

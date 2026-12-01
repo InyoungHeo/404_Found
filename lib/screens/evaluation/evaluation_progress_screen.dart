@@ -131,6 +131,7 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
             criteriaVersion: result.criteriaVersion,
             items: result.items,
             suggestions: result.suggestions,
+            improvements: result.improvements,
           ),
         );
       } catch (e) {

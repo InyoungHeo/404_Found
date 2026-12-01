@@ -47,6 +47,9 @@ class Routes {
   // 15 AI 평가 결과. version을 주면 그 과제물 버전의 평가를, 없으면 최신 평가를 보여 준다.
   static String evaluationResult(String taskId, {int? version}) =>
       version == null ? '/tasks/$taskId/result' : '/tasks/$taskId/result?v=$version';
+  // 15-1 AI 평가 상세보기 (주요 개선사항: 수정할 부분 · 문제점 · 개선 방향)
+  static String evaluationDetail(String taskId, {int? version}) =>
+      version == null ? '/tasks/$taskId/result-detail' : '/tasks/$taskId/result-detail?v=$version';
 
   // ── 3. 평가지표 (지표 탭 안) ──
   static const deadlineRate = '/metrics/deadline'; // 17 팀원별 마감 준수율
