@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -17,7 +18,8 @@ import '../../widgets/widgets.dart';
 /// 12 "AI 평가 받기"를 누르면 이 화면이 나오고 평가가 바로 시작된다.
 /// - 평가할 파일 / 평가 원칙(무엇으로·어떻게 평가하는지) / 진행 카드(3단계)
 /// - 과제 유형(형식)은 업무 "설명 · 요구사항"에서 AI가 읽는다 (따로 고르지 않음)
-/// - GeminiService.evaluate로 평가하고, 결과를 저장한 뒤 15 AI 평가 결과로 넘어간다.
+/// - PDF는 이 기기에 없으면 Firebase Storage에서 내려받는다 (앱을 다시 켰거나 팀원이 올린 파일).
+/// - GeminiService.evaluate로 평가하고, 결과를 Firestore에 저장한 뒤 15 AI 평가 결과로 넘어간다.
 /// - 평가 중에는 뒤로 갈 수 없다 (앱 안에서 평가하므로 화면을 나가면 평가가 끊긴다).
 /// - 같은 과제물 버전 + 같은 기준 버전으로 이미 평가했으면 AI를 다시 부르지 않고 그 결과를 보여 준다.
 ///
@@ -86,13 +88,6 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
       return;
     }
 
-    final bytes = TeamStore.submissionFile(submission.id);
-    if (bytes == null) {
-      _fail('예시로 들어 있는 과제물이라 실제 파일이 없어요. 과제물을 새로 올린 다음 평가해 주세요.',
-          canRetry: false);
-      return;
-    }
-
     setState(() {
       _running = true;
       _error = null;
@@ -100,6 +95,22 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
     });
     _startSteps();
 
+    // 1) PDF 가져오기: 이 기기에 있으면 바로, 없으면 Storage에서 내려받는다 ("파일 읽기" 단계)
+    final Uint8List? bytes;
+    try {
+      bytes = await TeamStore.loadSubmissionFile(submission);
+    } catch (e) {
+      debugPrint('과제물 내려받기 오류: $e');
+      _fail('과제물 파일을 내려받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+      return;
+    }
+    if (bytes == null) {
+      _fail('저장된 파일을 찾지 못했어요. 과제물을 새로 올린 다음 평가해 주세요.',
+          canRetry: false);
+      return;
+    }
+
+    // 2) Gemini로 평가하기
     try {
       final result = await GeminiService().evaluate(
         pdfBytes: bytes,
@@ -109,20 +120,26 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
         taskName: task.title,
       );
       if (!mounted) return;
+      // 3) 결과를 Firestore에 저장 (id·시각은 Firestore가 정한다) → 팀원 화면에도 보인다
+      try {
+        await TeamStore.addEvaluation(
+          widget.taskId,
+          AiEvaluation(
+            id: '',
+            submissionVersion: result.submissionVersion,
+            criteriaVersion: result.criteriaVersion,
+            items: result.items,
+            suggestions: result.suggestions,
+          ),
+        );
+      } catch (e) {
+        debugPrint('AI 평가 저장 오류: $e');
+        _fail('평가는 끝났지만 결과를 저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+        return;
+      }
+      if (!mounted) return;
       _timer?.cancel();
       _running = false;
-      // 저장할 때 id와 시각을 정한다
-      TeamStore.addEvaluation(
-        widget.taskId,
-        AiEvaluation(
-          id: 'ev-${DateTime.now().microsecondsSinceEpoch}',
-          submissionVersion: result.submissionVersion,
-          criteriaVersion: result.criteriaVersion,
-          items: result.items,
-          suggestions: result.suggestions,
-          createdAt: TeamStore.now,
-        ),
-      );
       _goToResult(submission.version);
     } on GeminiEvaluationException catch (e) {
       _fail(e.message);

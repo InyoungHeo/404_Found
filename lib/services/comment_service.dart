@@ -88,17 +88,13 @@ class CommentService {
     await _comments(teamId, taskId).doc(commentId).update({'resolved': resolved});
   }
 
-  /// 업무를 지울 때 그 업무의 댓글도 모두 지운다 (Firestore는 하위 문서를 자동으로 안 지움)
-  static Future<void> deleteAllComments({
+  /// 댓글 삭제 (12-7 "삭제") — 쓴 사람만 (화면에서 막고, 보안 규칙도 막는다)
+  /// 이 댓글에 달린 남의 답글은 지우지 않는다 → 화면에서 "삭제된 댓글이에요" 아래에 남는다.
+  static Future<void> deleteComment({
     required String teamId,
     required String taskId,
+    required String commentId,
   }) async {
-    final snapshot = await _comments(teamId, taskId).get();
-    if (snapshot.docs.isEmpty) return;
-    final batch = _db.batch();
-    for (final doc in snapshot.docs) {
-      batch.delete(doc.reference);
-    }
-    await batch.commit();
+    await _comments(teamId, taskId).doc(commentId).delete();
   }
 }

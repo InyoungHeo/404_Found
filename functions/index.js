@@ -1,5 +1,6 @@
 
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onDocumentDeleted } = require("firebase-functions/v2/firestore");
 const { setGlobalOptions } = require("firebase-functions");
 const { initializeApp } = require("firebase-admin/app");
 const {
@@ -8,6 +9,7 @@ const {
     Timestamp,
 } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
+const { getStorage } = require("firebase-admin/storage");
 
 initializeApp();
 
@@ -17,7 +19,7 @@ const messaging = getMessaging();
 setGlobalOptions({
     maxInstances: 1,
     region: "asia-northeast3",
-});https://console.cloud.google.com/cloudscheduler?project=teama-9c9cf
+});
 
 // 한국 날짜를 YYYY-MM-DD 형식으로 반환
 function getKoreaDate(date) {
@@ -356,5 +358,29 @@ exports.sendDeadlineReminders = onSchedule(
         console.log(
             `마감 알림 확인 완료. 발송 수: ${sentCount}`,
         );
+    },
+);
+
+// ───────────── 업무 삭제 정리 ─────────────
+// 앱에서 업무(teams/{teamId}/tasks/{taskId})를 지우면 자동으로 실행된다.
+// 그 업무 아래 댓글(comments)·과제물 정보(submissions)·AI 평가(evaluations)와
+// Storage의 과제물 PDF(teams/{teamId}/tasks/{taskId}/…)를 모두 지운다.
+// 앱에서는 "올린 사람만" 과제물을 지울 수 있어서, 다른 팀원 파일은 서버가 대신 정리한다.
+// (서버는 보안 규칙의 제한을 받지 않는다. 지역은 Firestore와 같은 asia-northeast3)
+exports.cleanupDeletedTask = onDocumentDeleted(
+    "teams/{teamId}/tasks/{taskId}",
+    async (event) => {
+        const { teamId, taskId } = event.params;
+        const taskRef = db.doc(`teams/${teamId}/tasks/${taskId}`);
+
+        // 1) Firestore: 업무 아래 하위 문서(댓글·과제물 정보·평가) 전부 삭제
+        await db.recursiveDelete(taskRef);
+
+        // 2) Storage: 그 업무 폴더의 PDF 전부 삭제
+        await getStorage()
+            .bucket("teama-9c9cf.firebasestorage.app")
+            .deleteFiles({ prefix: `teams/${teamId}/tasks/${taskId}/` });
+
+        console.log(`업무 삭제 정리 완료: ${teamId}/${taskId}`);
     },
 );
