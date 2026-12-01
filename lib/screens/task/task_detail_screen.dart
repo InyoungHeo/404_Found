@@ -14,7 +14,7 @@ import '../../utils/error_message.dart';
 /// 11 업무 상세 (피그마 화면 11)
 ///
 /// - 위쪽 "수정" → 10 업무 수정, "···" → 업무 삭제
-/// - 담당자 "변경" → 팀원 고르기 (Firestore에 저장, 팀원 화면에 실시간 반영)
+/// - 담당자는 보기만 한다. 바꾸려면 위쪽 "수정" → 10 업무 수정에서 (AI 추천도 거기서)
 /// - 마감 (요일 · 시각 · D-day), 설명 · 요구사항
 /// - 과제물 줄 → 12 과제물
 /// 상태 선택 바는 없다 (완료는 09 업무 목록의 동그라미로).
@@ -96,13 +96,6 @@ class _Detail extends StatelessWidget {
                       AppAvatar(_short(assignee)),
                       const SizedBox(width: 6),
                       Text(assignee, style: AppTextStyles.body14Medium),
-                      const SizedBox(width: 8),
-                      AppButton(
-                        label: '변경',
-                        style: AppButtonStyle.tonal,
-                        size: AppButtonSize.small,
-                        onPressed: () => _changeAssignee(context),
-                      ),
                     ],
                   ),
                   const _Line(),
@@ -138,13 +131,6 @@ class _Detail extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            Text(
-              '담당자·마감을 바꾸면 팀원에게 알림이 가요',
-              style: AppTextStyles.caption12.copyWith(
-                color: AppColors.textTertiary,
-              ),
-            ),
-            const SizedBox(height: 14),
             LinkRow(
               icon: Icons.description_outlined,
               title: '과제물',
@@ -157,86 +143,6 @@ class _Detail extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  /// 담당자 바꾸기: 아래에서 팀원 목록이 올라온다.
-  /// TODO(알림 연결 후): 바뀐 담당자에게 알림 보내기
-  Future<void> _changeAssignee(BuildContext context) async {
-    final members = TeamStore.members.value;
-
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.screenH,
-            20,
-            AppSpacing.screenH,
-            12,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('담당자 변경', style: AppTextStyles.heading16),
-              const SizedBox(height: 8),
-              for (final m in members)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: AppAvatar(
-                    _short(m.name),
-                    size: AppAvatarSize.medium,
-                  ),
-                  title: Text(m.name, style: AppTextStyles.body14Medium),
-                  trailing: m.uid == task.assigneeId
-                      ? const Icon(
-                          Icons.check_rounded,
-                          color: AppColors.primary,
-                        )
-                      : null,
-                  onTap: () {
-                    Navigator.of(sheetContext).pop(m.uid);
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (picked == null || picked == task.assigneeId) {
-      return;
-    }
-
-    try {
-      // Firestore에 담당자 변경 저장
-      await TeamStore.updateTask(task.copyWith(assigneeId: picked));
-
-      if (!context.mounted) return;
-
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('담당자를 바꿨어요 · ${TeamStore.memberName(picked)}'),
-          ),
-        );
-    } catch (e) {
-      debugPrint('담당자 변경 오류: $e');
-      if (!context.mounted) return;
-
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(friendlyError('담당자 변경에 실패했어요.', e))),
-        );
-    }
   }
 
   /// ··· 메뉴: 업무 삭제

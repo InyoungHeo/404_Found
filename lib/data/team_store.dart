@@ -536,9 +536,14 @@ class TeamStore {
 
   /// 완료 ↔ 할 일 바꾸기 (09 동그라미 체크)
   /// 완료하면 완료 시각을 적고, 되돌리면 지운다. (마감 준수율 계산에 쓴다)
+  /// 담당자 본인만 바꿀 수 있다 (화면에서 막고, 여기서도 한 번 더 막는다).
   static Future<void> toggleDone(String taskId) async {
     final task = taskById(taskId);
     if (task == null) return;
+    if (task.assigneeId != myUid) {
+      debugPrint('완료 체크는 담당자만 할 수 있어요: $taskId');
+      return;
+    }
 
     final updated = task.isDone
         // 되돌릴 때: copyWith는 null을 "안 바꿈"으로 보기 때문에 완료 시각 없이 새로 만든다.
