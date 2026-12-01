@@ -11,6 +11,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
+import '../board/board_widgets.dart';
 
 /// 08 팀 홈 (피그마 화면 08, 하단 탭: 홈)
 ///
@@ -18,8 +19,9 @@ import '../../widgets/widgets.dart';
 /// 1. 팀 이름 · 과목 · 팀원 수 / 알림 종 / 내 아바타
 /// 2. 전체 진행률 카드 (완료 업무 ÷ 전체 업무, 최종 마감 D-day)
 /// 3. 이번 주 카드 (팀 일정 = 빨간 칸, 개인 일정 = 사람별 색 점, 이번 주 팀 일정 목록)
-/// 4. 담당 업무 (내 남은 업무 중 마감이 가까운 2개)
-/// 5. AI 제안 카드 (→ 24 AI 제안 승인)
+/// 4. 팀 게시판 최근 글 3개 (→ 27 팀 게시판, 글 누르면 27-2)
+/// 5. 담당 업무 (내 남은 업무 중 마감이 가까운 2개)
+/// 6. AI 제안 카드 (→ 24 AI 제안 승인)
 ///
 /// 숫자는 모두 TeamStore 데이터로 계산한다 (logic/task_logic.dart).
 class TeamHomeScreen extends StatelessWidget {
@@ -58,6 +60,8 @@ class TeamHomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 _WeekCard(today: today),
+                const SizedBox(height: AppSpacing.section),
+                _BoardSection(posts: TeamStore.posts.value),
                 const SizedBox(height: AppSpacing.section),
                 _MyTasksSection(tasks: tasks, today: today),
                 if (suggestion != null) ...[
@@ -559,6 +563,59 @@ class _TeamEventRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 팀 게시판 N / 전체 보기 + 최근 글 3개 (피그마 "7. 팀 게시판" 08)
+class _BoardSection extends StatelessWidget {
+  const _BoardSection({required this.posts});
+
+  /// 팀 게시글 (최신 글이 앞)
+  final List<Post> posts;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text('팀 게시판', style: AppTextStyles.heading16),
+            const SizedBox(width: 8),
+            AppBadge('${posts.length}'),
+            const Spacer(),
+            TextButton(
+              // 홈 탭 안의 27 팀 게시판으로 (하단 탭 유지)
+              onPressed: () => context.go(Routes.board),
+              child: Text(
+                '전체 보기',
+                style: AppTextStyles.caption13Medium.copyWith(
+                  color: AppColors.secondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (posts.isEmpty)
+          AppCard(
+            shadow: false,
+            onTap: () => context.go(Routes.board),
+            child: Text(
+              '아직 글이 없어요. 이슈나 공지를 올려 보세요',
+              style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
+            ),
+          )
+        else
+          for (final post in posts.take(3)) ...[
+            PostRow(
+              post: post,
+              onTap: () => context.push(Routes.postDetail(post.id)),
+            ),
+            const SizedBox(height: 10),
+          ],
+      ],
     );
   }
 }

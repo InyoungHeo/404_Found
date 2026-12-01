@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 
 import '../screens/ai/ai_assistant_screen.dart';
 import '../screens/ai/ai_suggestion_screen.dart';
+import '../screens/board/board_screen.dart';
+import '../screens/board/post_detail_screen.dart';
 import '../screens/dev/component_gallery_screen.dart';
 import '../screens/etc/member_roles_screen.dart';
 import '../screens/etc/notifications_screen.dart';
@@ -83,7 +85,14 @@ final appRouter = GoRouter(
       branches: [
         // 0. 홈
         StatefulShellBranch(routes: [
-          GoRoute(path: Routes.home, builder: (context, state) => const TeamHomeScreen()),
+          GoRoute(
+            path: Routes.home,
+            builder: (context, state) => const TeamHomeScreen(),
+            routes: [
+              // 27 팀 게시판 (홈 탭 안에서 열려 하단 탭이 그대로 보인다)
+              GoRoute(path: 'board', builder: (context, state) => const BoardScreen()),
+            ],
+          ),
         ]),
         // 1. 업무
         StatefulShellBranch(routes: [
@@ -173,6 +182,11 @@ final appRouter = GoRouter(
           builder: (context, state) => EventFormScreen(eventId: _id(state, 'eventId')),
         ),
       ],
+    ),
+    // 27-2 게시글 상세 (하단 탭 없이 전체 화면)
+    GoRoute(
+      path: '/posts/:postId',
+      builder: (context, state) => PostDetailScreen(postId: _id(state, 'postId')),
     ),
     GoRoute(
       path: Routes.aiSuggestion,
