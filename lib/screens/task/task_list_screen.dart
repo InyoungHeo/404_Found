@@ -9,6 +9,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 09 업무 목록 (피그마 화면 09, 하단 탭: 업무)
 ///
@@ -73,7 +74,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('업무 상태 변경에 실패했어요. 다시 시도해 주세요.')),
+          SnackBar(content: Text(friendlyError('업무 상태 변경에 실패했어요.', e))),
         );
     } finally {
       if (mounted) {

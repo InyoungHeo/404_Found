@@ -10,6 +10,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 22 일정 추가 · 수정 (피그마 화면 22)
 ///
@@ -171,7 +172,7 @@ class _EventFormScreenState extends State<EventFormScreen> {
       debugPrint('일정 저장 오류: $e');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('일정을 저장하지 못했어요. 다시 시도해 주세요.')),
+        SnackBar(content: Text(friendlyError('일정을 저장하지 못했어요.', e))),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

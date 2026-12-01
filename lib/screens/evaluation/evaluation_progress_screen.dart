@@ -12,6 +12,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 14 AI 평가 중 (피그마 화면 14, 6번 개편안 "3 AI 평가 중")
 ///
@@ -101,7 +102,7 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
       bytes = await TeamStore.loadSubmissionFile(submission);
     } catch (e) {
       debugPrint('과제물 내려받기 오류: $e');
-      _fail('과제물 파일을 내려받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+      _fail(friendlyError('과제물 파일을 내려받지 못했어요.', e));
       return;
     }
     if (bytes == null) {
@@ -134,7 +135,7 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
         );
       } catch (e) {
         debugPrint('AI 평가 저장 오류: $e');
-        _fail('평가는 끝났지만 결과를 저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+        _fail(friendlyError('평가는 끝났지만 결과를 저장하지 못했어요.', e));
         return;
       }
       if (!mounted) return;

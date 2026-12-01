@@ -9,6 +9,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 21 일정 상세 (피그마 화면 21) — 보기 전용.
 ///
@@ -131,7 +132,7 @@ class _Detail extends StatelessWidget {
       debugPrint('일정 삭제 오류: $e');
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('일정을 삭제하지 못했어요. 다시 시도해 주세요.')),
+        SnackBar(content: Text(friendlyError('일정을 삭제하지 못했어요.', e))),
       );
     }
   }

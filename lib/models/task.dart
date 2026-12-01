@@ -92,6 +92,8 @@ class Task {
     List<ReminderTiming>? reminders,
     int? difficulty,
     List<String>? requiredRoles,
+    // true면 난이도를 "안 정함"(null)으로 지운다 (copyWith는 null을 "안 바꿈"으로 보기 때문)
+    bool clearDifficulty = false,
   }) {
     return Task(
       id: id,
@@ -104,7 +106,7 @@ class Task {
       reminders: reminders ?? this.reminders,
       createdBy: createdBy,
       createdAt: createdAt,
-      difficulty: difficulty ?? this.difficulty,
+      difficulty: clearDifficulty ? null : (difficulty ?? this.difficulty),
       requiredRoles: requiredRoles ?? this.requiredRoles,
     );
   }

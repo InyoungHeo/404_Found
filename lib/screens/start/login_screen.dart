@@ -8,6 +8,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/validators.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 import 'auth_widgets.dart';
 
 /// 01 로그인 (피그마 화면 01)
@@ -96,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Google 로그인에 실패했어요. 다시 시도해 주세요.')),
+        SnackBar(content: Text(friendlyError('Google 로그인에 실패했어요.', e))),
       );
     } finally {
       if (mounted) {

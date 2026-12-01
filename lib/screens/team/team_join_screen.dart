@@ -10,6 +10,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 05 초대 코드로 참여 (피그마 화면 05)
 ///
@@ -56,7 +57,7 @@ class _TeamJoinScreenState extends State<TeamJoinScreen> {
       debugPrint('팀 참여 오류: $e');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('참여하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.')),
+        SnackBar(content: Text(friendlyError('참여하지 못했어요.', e))),
       );
     } finally {
       if (mounted) setState(() => _joining = false);
@@ -81,7 +82,7 @@ class _TeamJoinScreenState extends State<TeamJoinScreen> {
           if (snap.hasError) {
             return _Message(
               title: '팀을 찾지 못했어요',
-              body: '인터넷 연결을 확인하고 다시 시도해 주세요.',
+              body: errorReason(snap.error!),
               onBack: () => context.pop(),
             );
           }

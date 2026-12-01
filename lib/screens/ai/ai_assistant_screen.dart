@@ -14,6 +14,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 23 AI 도우미 (피그마 화면 23, 하단 탭: AI)
 ///
@@ -384,7 +385,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       debugPrint('회의 일정 추가 오류: $e');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('회의를 추가하지 못했어요. 다시 시도해 주세요.')),
+        SnackBar(content: Text(friendlyError('회의를 추가하지 못했어요.', e))),
       );
       return;
     }

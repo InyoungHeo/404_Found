@@ -11,6 +11,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
 
 /// 25 마이페이지 (피그마 화면 25)
 ///
@@ -461,7 +462,7 @@ class _AccountCard extends StatelessWidget {
       if (context.mounted) context.go(Routes.login);
     } catch (e) {
       debugPrint('로그아웃 오류: $e');
-      if (context.mounted) _snack(context, '로그아웃하지 못했어요. 다시 시도해 주세요.');
+      if (context.mounted) _snack(context, friendlyError('로그아웃하지 못했어요.', e));
     }
   }
 
