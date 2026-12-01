@@ -48,6 +48,10 @@ class Routes {
   static String evaluationResult(String taskId, {int? version}) =>
       version == null ? '/tasks/$taskId/result' : '/tasks/$taskId/result?v=$version';
 
+  // ── 팀 게시판 ──
+  static const board = '/home/board'; // 27 팀 게시판 (홈 탭 안, 하단 탭 보임)
+  static String postDetail(String postId) => '/posts/$postId'; // 27-2 글 상세 (하단 탭 없음)
+
   // ── 3. 평가지표 (지표 탭 안) ──
   static const deadlineRate = '/metrics/deadline'; // 17 팀원별 마감 준수율
   static const aiScores = '/metrics/ai-scores'; // 18 팀원별 AI 평가 점수

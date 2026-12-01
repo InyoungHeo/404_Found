@@ -12,6 +12,7 @@ export 'app_user.dart';
 export 'evaluation.dart';
 export 'event.dart';
 export 'model_utils.dart';
+export 'post.dart';
 export 'submission.dart';
 export 'task.dart';
 export 'team.dart';

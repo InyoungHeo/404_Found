@@ -9,6 +9,7 @@ import '../services/comment_service.dart';
 import '../services/evaluation_service.dart';
 import '../services/event_service.dart';
 import '../services/notification_service.dart';
+import '../services/post_service.dart';
 import '../services/schedule_service.dart';
 import '../services/submission_service.dart';
 import '../services/task_service.dart';
@@ -26,6 +27,7 @@ import 'temp_store.dart';
 ///   + 팀원 문서에 든 07 시간표·시험기간을 달력에 합친다 (syncMySchedule)
 /// - 업무별 Firestore 실시간 구독: 피드백 댓글(comments), 과제물(submissions), AI 평가(evaluations)
 ///   (과제물 PDF 파일 자체는 Firebase Storage)
+/// - 팀 게시판 글(posts) 실시간 구독, 글별 댓글은 27-2 화면이 열려 있을 때만 구독
 /// - 아직 앱 메모리(예시 데이터 스위치에 따라 빈 값): 평가 기준·AI 제안·앱 안 알림
 ///   TODO(Firebase 연결 후): 위 항목도 Firestore 구독으로 바꾼다. 화면 파일은 고치지 않아도 된다.
 class TeamStore {
@@ -39,6 +41,9 @@ class TeamStore {
 
   /// 현재 선택한 팀의 일정 실시간 구독 (teams/{teamId}/events)
   static StreamSubscription<List<Event>>? _eventsSub;
+
+  /// 현재 선택한 팀의 게시글 실시간 구독 (teams/{teamId}/posts)
+  static StreamSubscription<List<Post>>? _postsSub;
 
   /// 업무별 피드백 댓글 실시간 구독 {업무 id: 구독} (teams/{teamId}/tasks/{taskId}/comments)
   /// 업무 목록이 바뀔 때마다 새 업무는 구독을 시작하고, 지워진 업무는 끊는다.
@@ -125,6 +130,9 @@ class TeamStore {
   static int get unreadCount =>
       notifications.value.where((n) => !n.read).length;
 
+  /// 팀 게시판 글 (Firestore teams/{teamId}/posts 실시간, 최신 글이 앞) — 08 최근 글, 27 게시판
+  static final ValueNotifier<List<Post>> posts = ValueNotifier(<Post>[]);
+
   /// 여러 값 중 하나라도 바뀌면 화면을 다시 그릴 때 쓴다.
   /// 사용 예: `ListenableBuilder(listenable: TeamStore.all, builder: ...)`
   static final Listenable all = Listenable.merge([
@@ -138,6 +146,7 @@ class TeamStore {
     evaluations,
     comments,
     notifications,
+    posts,
   ]);
 
   /// 로그아웃할 때 팀 안 데이터를 처음 상태로 되돌린다.
@@ -153,6 +162,10 @@ class TeamStore {
 
     _eventsSub?.cancel();
     _eventsSub = null;
+
+    _postsSub?.cancel();
+    _postsSub = null;
+    posts.value = <Post>[];
 
     _cancelTaskSubs();
     _submissionFiles.clear();
@@ -255,6 +268,19 @@ class TeamStore {
       },
       onError: (error) {
         debugPrint('일정 불러오기 오류: $error');
+      },
+    );
+
+    // 이전 팀 게시글 구독 종료 → 새 팀 게시글 실시간 조회 (teams/{teamId}/posts)
+    _postsSub?.cancel();
+    posts.value = <Post>[];
+    _postsSub = PostService.watchPosts(selected.id).listen(
+      (teamPosts) {
+        if (team.value.id != selected.id) return; // 그새 다른 팀을 열었으면 무시
+        posts.value = teamPosts;
+      },
+      onError: (Object error) {
+        debugPrint('게시글 불러오기 오류: $error');
       },
     );
 
@@ -679,6 +705,61 @@ class TeamStore {
       'AI 평가가 끝났어요 · ${evaluation.totalScore}점',
       'AI · [${taskById(taskId)?.title ?? '업무'}] · 방금',
       link: '/tasks/$taskId/result?v=${evaluation.submissionVersion}',
+    );
+  }
+
+  // ───────────── 팀 게시판 (27) — Firestore 저장 ─────────────
+  // 저장하면 실시간 구독(watchPosts)이 새 목록을 받아 08 홈·27 게시판이 저절로 바뀐다.
+
+  /// id로 게시글 찾기 (없으면 null — 지워졌거나 아직 안 받아 옴)
+  static Post? postById(String id) {
+    for (final p in posts.value) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// 글쓰기 (27-1 "올리기")
+  static Future<void> addPost({
+    required PostCategory category,
+    required String title,
+    required String body,
+    String? taskId,
+  }) async {
+    await PostService.addPost(
+      teamId: team.value.id,
+      category: category,
+      title: title,
+      body: body,
+      taskId: taskId,
+    );
+  }
+
+  /// 이슈 상태 바꾸기 (27-2) — 팀원 누구나
+  static Future<void> setPostStatus(String postId, IssueStatus status) async {
+    await PostService.setStatus(teamId: team.value.id, postId: postId, status: status);
+  }
+
+  /// 글 삭제 (27-2 ··· → 삭제) — 쓴 사람만 (화면에서 막고, 보안 규칙도 막는다)
+  static Future<void> deletePost(String postId) async {
+    await PostService.deletePost(teamId: team.value.id, postId: postId);
+  }
+
+  /// 그 글의 댓글 실시간 (27-2 글 상세 화면이 열려 있을 때만 구독)
+  static Stream<List<PostComment>> watchPostComments(String postId) =>
+      PostService.watchComments(team.value.id, postId);
+
+  /// 게시글 댓글 쓰기 (27-2 아래 입력칸)
+  static Future<void> addPostComment(String postId, String text) async {
+    await PostService.addComment(teamId: team.value.id, postId: postId, text: text);
+  }
+
+  /// 게시글 댓글 삭제 (내 댓글만)
+  static Future<void> deletePostComment(String postId, String commentId) async {
+    await PostService.deleteComment(
+      teamId: team.value.id,
+      postId: postId,
+      commentId: commentId,
     );
   }
 
