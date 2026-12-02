@@ -156,10 +156,12 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Future<void> _send(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty || _thinking) return;
-    // Gemini에 보낼 최근 대화 (방금 쓴 말 제외, 글 답만)
+    // Gemini에 보낼 최근 대화 (방금 쓴 말 제외)
+    // 카드 답도 무엇을 보여줬는지 한 줄로 넣어서 "그럼 그 업무는?" 같은 이어지는 질문을 알아듣게 한다
     final history = [
-      for (final m in _messages.where((m) => m.kind == _Kind.text))
-        (fromUser: m.fromUser, text: m.text),
+      for (final m in _messages)
+        if (m.kind != _Kind.loading)
+          (fromUser: m.fromUser, text: _historyText(m)),
     ];
     final recent = history.length > 6
         ? history.sublist(history.length - 6)
@@ -190,6 +192,14 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _focus.requestFocus(); // 바로 다음 질문을 쓸 수 있게
     _scrollToEnd();
   }
+
+  /// 대화 기록용 글 (카드는 무엇을 보여줬는지 한 줄로)
+  String _historyText(_Message m) => switch (m.kind) {
+    _Kind.meeting => '${m.text} (회의 후보: ${m.slots.map(formatMonthDayWeekdayTime).join(', ')})',
+    _Kind.role => '[역할 추천 카드: 선호 역할이 더 맞는 업무와 팀원별 남은 업무량을 보여줌]',
+    _Kind.summary => '[진행 현황 카드: 마감 준수율, AI 평가 점수, 미해결 피드백, 이번 주 마감을 보여줌]',
+    _ => m.text,
+  };
 
   /// 직접 입력에 대한 답 만들기
   /// 1) 뜻이 분명한 정해진 문장 → 바로 실행  2) 같은 질문을 했으면 저장한 답
@@ -280,9 +290,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         '· ${m.name}${m.uid == me ? '(나)' : ''}'
             '${m.uid == team.ownerId ? ' [팀장]' : ''}'
             ' / 선호 역할: ${m.preferredRoles.isEmpty ? '없음' : m.preferredRoles.join(', ')}'
-            ' / 남은 업무 ${remainingCount(tasks, m.uid)}개',
+            ' / 남은 업무 ${remainingCount(tasks, m.uid)}개'
+            ' (업무량 ${tasks.where((t) => t.assigneeId == m.uid && !t.isDone).fold<int>(0, (s, t) => s + t.difficultyOrDefault)})',
       '',
-      '업무 (마감 빠른 순, 최대 40개):',
+      '업무 (마감 빠른 순, 최대 40개, 업무량 = 남은 업무 난이도 합: 쉬움 1 · 보통 2 · 어려움 3):',
     ];
 
     final sorted = [...tasks]..sort((a, b) => a.dueAt.compareTo(b.dueAt));
@@ -300,6 +311,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         '담당 ${TeamStore.memberName(t.assigneeId)}${t.assigneeId == me ? '(나)' : ''}',
         '마감 ${day(t.dueAt)}',
         state,
+        if (t.difficulty != null) '난이도 ${const {1: '쉬움', 2: '보통', 3: '어려움'}[t.difficulty]}',
+        if (t.requiredRoles.isNotEmpty) '필요 역할 ${t.requiredRoles.join(', ')}',
         subs.isEmpty ? '과제물 없음' : '과제물 v${subs.last.version}',
         if (ev != null) 'AI 평가 ${ev.totalScore}점',
         if (open > 0) '미해결 피드백 $open건',
@@ -338,7 +351,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   _Message _answer(String text, {String? aiFailedReason}) {
     // "회의 취소해줘"처럼 바꾸거나 없애는 요청은 낱말만 보고 카드를 띄우면 틀린 답이 된다
     final isChange = _has(text, [
-      '취소', '삭제', '지워', '빼', '말고', '바꿔', '변경', '수정', '옮겨', '미뤄',
+      // "완료된 거 빼고 알려줘"처럼 조회 질문에도 들어가는 '빼', '말고'는 넣지 않는다
+      '취소', '삭제', '지워', '바꿔', '변경', '수정', '옮겨', '미뤄',
     ]);
     if (isChange) {
       return _Message.ai(
@@ -687,7 +701,8 @@ class _SummaryAnswer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tasks = TeamStore.tasks.value;
-    final deadline = deadlineRate(tasks, TeamStore.now).percent;
+    final rate = deadlineRate(tasks, TeamStore.now);
+    final deadline = rate.percent;
     final ai = averageScore(taskScores(tasks, TeamStore.evaluations.value));
     final unresolved = TeamStore.comments.value.values.fold<int>(
       0,
@@ -729,7 +744,8 @@ class _SummaryAnswer extends StatelessWidget {
         row('AI 평가 점수', ai == null ? '–' : '$ai점'),
         const SizedBox(height: 6),
         Text(
-          '미해결 피드백 $unresolved건과 이번 주 마감 $dueThisWeek건이 남았어요.',
+          '미해결 피드백 $unresolved건과 이번 주 마감 $dueThisWeek건이 남았어요.'
+          '${rate.overdue > 0 ? ' 마감이 지났는데 안 끝낸 업무도 ${rate.overdue}건 있어요.' : ''}',
           style: AppTextStyles.body14,
         ),
         const SizedBox(height: 10),
@@ -745,32 +761,51 @@ class _SummaryAnswer extends StatelessWidget {
   }
 }
 
-/// 역할 추천 답: 업무가 몰린 사람 + AI 제안 확인하기 (→ 24)
+/// 역할 추천 답 (빠른 버튼 "역할 추천")
+/// 1) 역할: 지금 담당자보다 선호 역할이 더 잘 맞는 팀원이 있는 업무 (최대 3개, 누르면 업무 상세)
+/// 2) 업무량: 팀원별 남은 업무량과 업무가 몰렸는지
+/// 저장된 AI 재분배 제안(24)이 있으면 그 제안을 먼저 보여준다. 실제 변경은 업무 화면에서 사람이 한다.
 class _RoleAnswer extends StatelessWidget {
   const _RoleAnswer();
+
+  static String _level(int d) => switch (d) {
+    1 => '쉬움',
+    3 => '어려움',
+    _ => '보통',
+  };
 
   @override
   Widget build(BuildContext context) {
     final tasks = TeamStore.tasks.value;
     final members = TeamStore.members.value;
-    final counts = {
-      for (final m in members) m.name: remainingCount(tasks, m.uid),
-    };
-    final suggestion = TeamStore.pendingSuggestion;
+    final pending = TeamStore.pendingSuggestion;
+    final roles = roleSuggestions(members, tasks);
+    final balance = workloadBalance(members, tasks);
+    final sorted = [...members]
+      ..sort((a, b) => (balance.loads[b.uid] ?? 0).compareTo(balance.loads[a.uid] ?? 0));
+    final secondary = AppTextStyles.caption12.copyWith(color: AppColors.textSecondary);
+    final shown = roles.suggestions.take(3).toList();
+
+    // 업무량 문장 (역할 추천이 있으면 짧게, 없으면 넘길 업무까지)
+    final move = shown.isEmpty ? balance.moveTask : null;
+    final String loadMessage;
+    if (balance.isEven) {
+      loadMessage = '업무가 고르게 나뉘어 있어요.';
+    } else {
+      final heavy = TeamStore.memberName(balance.heaviest!);
+      loadMessage = move == null
+          ? '$heavy님에게 업무가 몰려 있어요.'
+          : '$heavy님에게 업무가 몰려 있어요. '
+              '"${move.title}"(${_level(move.difficultyOrDefault)}) 업무를 '
+              '${TeamStore.memberName(balance.moveTo!)}님에게 넘기면 업무가 가장 고르게 나뉘어요.';
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '남은 업무: ${counts.entries.map((e) => '${e.key} ${e.value}개').join(' · ')}',
-          style: AppTextStyles.body14,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          suggestion?.summary ??
-              '업무가 고르게 나뉘어 있어요. 새 업무를 만들 때 "AI 추천 받기"를 눌러 보세요.',
-          style: AppTextStyles.body14Medium,
-        ),
-        if (suggestion != null) ...[
+        // 저장된 AI 재분배 제안 (24)
+        if (pending != null) ...[
+          Text(pending.summary, style: AppTextStyles.body14Medium),
           const SizedBox(height: 10),
           AppButton(
             label: '제안 확인하기',
@@ -778,8 +813,96 @@ class _RoleAnswer extends StatelessWidget {
             expand: true,
             onPressed: () => context.push(Routes.aiSuggestion),
           ),
+          const SizedBox(height: 12),
         ],
+
+        // 1) 역할
+        if (shown.isNotEmpty) ...[
+          Text('역할이 더 잘 맞는 업무가 있어요', style: AppTextStyles.body14Medium),
+          const SizedBox(height: 6),
+          for (final r in shown) _RoleSuggestionRow(suggestion: r),
+        ] else
+          Text(
+            roles.checked == 0
+                ? '업무에 필요한 역할을 알 수 없어서 역할을 비교하지 못했어요. '
+                    '새 업무를 만들 때 "AI 추천 받기"를 쓰면 필요한 역할이 저장돼요.'
+                : '모든 업무가 담당자의 선호 역할에 맞게 나뉘어 있어요.',
+            style: AppTextStyles.body14Medium,
+          ),
+        const SizedBox(height: 12),
+
+        // 2) 업무량
+        Text(
+          '남은 업무량: ${sorted.map((m) => '${m.name} ${balance.loads[m.uid] ?? 0}').join(' · ')}',
+          style: AppTextStyles.body14,
+        ),
+        Text('업무량 = 남은 업무의 난이도 합 (쉬움 1 · 보통 2 · 어려움 3)', style: secondary),
+        const SizedBox(height: 4),
+        Text(loadMessage, style: AppTextStyles.body14),
+        if (move != null) ...[
+          const SizedBox(height: 10),
+          AppButton(
+            label: '업무 보러 가기',
+            style: AppButtonStyle.outline,
+            size: AppButtonSize.small,
+            expand: true,
+            onPressed: () => context.push(Routes.taskDetail(move.id)),
+          ),
+        ],
+        const SizedBox(height: 6),
+        Text('담당자 변경은 업무 화면에서 직접 확인하고 바꿔요.', style: secondary),
       ],
+    );
+  }
+}
+
+/// 역할 추천 한 줄: · "업무" → 지금 A님 담당이에요. B님의 선호 역할(역할)과 더 잘 맞아요. (누르면 업무 상세)
+class _RoleSuggestionRow extends StatelessWidget {
+  const _RoleSuggestionRow({required this.suggestion});
+
+  final RoleSuggestion suggestion;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = suggestion;
+    final from = TeamStore.memberName(r.task.assigneeId);
+    final to = TeamStore.memberName(r.toUid);
+    final style = AppTextStyles.caption13Medium.copyWith(fontWeight: FontWeight.w400);
+    // 말풍선 배경 위에서도 누른 효과가 보이게 투명 Material로 감싼다
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+      onTap: () => context.push(Routes.taskDetail(r.task.id)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '· "${r.task.title}" → 지금 $from님 담당이에요. '
+                    '$to님의 선호 역할(${r.roles.join(', ')})과 더 잘 맞아요.',
+                    style: style,
+                  ),
+                  if (r.makesUneven)
+                    Text.rich(
+                      TextSpan(children: [
+                        const TextSpan(text: '⚠ ', style: TextStyle(color: AppColors.alert)),
+                        TextSpan(text: '넘기면 $to님에게 업무가 몰려요'),
+                      ]),
+                      style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
+                    ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textTertiary),
+          ],
+        ),
+      ),
+      ),
     );
   }
 }
