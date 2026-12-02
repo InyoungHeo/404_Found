@@ -317,6 +317,203 @@ AssigneeRecommendation? recommendAssignee({
   );
 }
 
+// ───────────── 역할 추천 (23 AI 도우미 "역할 추천") ─────────────
+
+/// 지금 담당자보다 선호 역할이 더 잘 맞는 사람이 있는 업무
+class RoleSuggestion {
+  const RoleSuggestion({
+    required this.task,
+    required this.toUid,
+    required this.roles,
+    required this.makesUneven,
+  });
+
+  /// 담당자를 바꾸면 좋은 업무 (지금 담당자는 task.assigneeId)
+  final Task task;
+
+  /// 더 잘 맞는 사람
+  final String toUid;
+
+  /// 그 사람의 선호 역할 중 이 업무에 맞는 역할
+  final List<String> roles;
+
+  /// 넘기면 그 사람에게 업무가 몰리는지 (경고만 하고 추천은 보여준다)
+  final bool makesUneven;
+}
+
+/// 이미 나눈 남은 업무를 점검해서, 지금 담당자의 선호 역할과 안 맞고
+/// 다른 팀원의 선호 역할과 맞는 업무를 찾는다.
+/// - 필요 역할: 업무에 저장된 requiredRoles(AI 추천 받기 때 저장), 없으면 업무 글에 나오는 선호 역할 단어
+/// - 맞는 사람이 여러 명이면 남은 업무량(난이도 합)이 가장 적은 사람
+/// - 넘긴 뒤 그 사람이 업무량이 가장 많아지고 차이가 unevenGapMargin을 넘으면 makesUneven
+/// - checked: 필요 역할을 알 수 있었던 업무 수 (0이면 역할을 비교할 수 없었다는 뜻)
+({List<RoleSuggestion> suggestions, int checked}) roleSuggestions(
+  List<TeamMember> members,
+  List<Task> tasks,
+) {
+  final remaining = [for (final t in tasks) if (!t.isDone) t];
+  final byId = {for (final m in members) m.uid: m};
+  final loads = {
+    for (final m in members)
+      m.uid: remaining
+          .where((t) => t.assigneeId == m.uid)
+          .fold<int>(0, (s, t) => s + t.difficultyOrDefault),
+  };
+
+  bool fits(TeamMember m, List<String> needed) =>
+      needed.any((n) => m.preferredRoles.any((p) => _sameRole(p, n)));
+
+  var checked = 0;
+  final result = <RoleSuggestion>[];
+  for (final t in remaining) {
+    final current = byId[t.assigneeId];
+    if (current == null) continue;
+    final text = '${t.title} ${t.description}';
+    final needed = t.requiredRoles.isNotEmpty
+        ? t.requiredRoles
+        : {
+            for (final m in members)
+              for (final r in m.preferredRoles)
+                if (_roleMatches(r, text)) r,
+          }.toList();
+    if (needed.isEmpty) continue;
+    checked++;
+    if (fits(current, needed)) continue; // 지금 담당자도 역할이 맞음
+
+    final candidates = members.where((m) => m.uid != current.uid && fits(m, needed)).toList()
+      ..sort((a, b) => loads[a.uid]!.compareTo(loads[b.uid]!));
+    if (candidates.isEmpty) continue;
+    final to = candidates.first;
+
+    final after = {
+      ...loads,
+      current.uid: loads[current.uid]! - t.difficultyOrDefault,
+      to.uid: loads[to.uid]! + t.difficultyOrDefault,
+    };
+    final max = after.values.reduce((a, b) => a > b ? a : b);
+    final min = after.values.reduce((a, b) => a < b ? a : b);
+    result.add(RoleSuggestion(
+      task: t,
+      toUid: to.uid,
+      roles: [
+        for (final n in needed)
+          if (to.preferredRoles.any((p) => _sameRole(p, n))) n,
+      ],
+      makesUneven: after[to.uid] == max && max - min > unevenGapMargin,
+    ));
+  }
+
+  // 몰리지 않는 추천 먼저, 그다음 마감이 가까운 순
+  result.sort((a, b) {
+    if (a.makesUneven != b.makesUneven) return a.makesUneven ? 1 : -1;
+    return a.task.dueAt.compareTo(b.task.dueAt);
+  });
+  return (suggestions: result, checked: checked);
+}
+
+// ───────────── 업무 쏠림 확인 (23 AI 도우미 "역할 추천") ─────────────
+
+/// 팀 업무 쏠림 확인 결과
+class WorkloadBalance {
+  const WorkloadBalance({
+    required this.loads,
+    required this.gap,
+    this.heaviest,
+    this.moveTask,
+    this.moveTo,
+    this.gapAfterMove,
+  });
+
+  /// 팀원별 남은 업무량 (uid → 남은 업무 난이도 합)
+  final Map<String, int> loads;
+
+  /// 업무량이 가장 많은 사람 − 가장 적은 사람
+  final int gap;
+
+  /// 업무가 몰린 사람 (고르게 나뉘어 있으면 null)
+  final String? heaviest;
+
+  /// 넘기면 가장 고르게 나뉘는 업무 (넘겨도 나아지지 않으면 null)
+  final Task? moveTask;
+
+  /// 그 업무를 받을 사람
+  final String? moveTo;
+
+  /// 넘긴 뒤의 차이
+  final int? gapAfterMove;
+
+  /// 고르게 나뉘어 있는지 (차이가 unevenGapMargin 이하)
+  bool get isEven => heaviest == null;
+}
+
+/// 남은 업무가 한 사람에게 몰렸는지 보고, 몰렸으면 어떤 업무를 누구에게 넘기면 가장 고르게 되는지 찾는다.
+/// - 업무량 = 남은(완료 안 한) 업무의 난이도 합 (쉬움 1 · 보통 2 · 어려움 3, 안 정한 업무는 보통)
+/// - 차이(가장 많은 사람 − 가장 적은 사람)가 unevenGapMargin 이하면 고르게 나뉜 것으로 본다
+/// - 몰렸으면 가장 많은 사람의 남은 업무를 하나씩 다른 사람에게 넘겨 보고, 차이가 가장 작아지는 경우를 고른다
+///   (차이가 같으면 그 업무의 필요 역할이 받는 사람의 선호 역할과 맞는 쪽 → 마감이 늦은 업무)
+/// - Gemini를 쓰지 않는다. 실제로 넘기는 건 업무 화면에서 사람이 한다.
+WorkloadBalance workloadBalance(List<TeamMember> members, List<Task> tasks) {
+  final remaining = [for (final t in tasks) if (!t.isDone) t];
+  final loads = {
+    for (final m in members)
+      m.uid: remaining
+          .where((t) => t.assigneeId == m.uid)
+          .fold<int>(0, (s, t) => s + t.difficultyOrDefault),
+  };
+  if (loads.length < 2) return WorkloadBalance(loads: loads, gap: 0);
+
+  int gapOf(Map<String, int> l) {
+    final v = l.values;
+    return v.reduce((a, b) => a > b ? a : b) - v.reduce((a, b) => a < b ? a : b);
+  }
+
+  final gap = gapOf(loads);
+  if (gap <= unevenGapMargin) return WorkloadBalance(loads: loads, gap: gap);
+
+  final heaviest = loads.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+  final membersById = {for (final m in members) m.uid: m};
+
+  Task? bestTask;
+  String? bestTo;
+  int? bestGap;
+  var bestRole = false;
+  for (final t in remaining.where((t) => t.assigneeId == heaviest)) {
+    for (final m in members) {
+      if (m.uid == heaviest) continue;
+      final after = {
+        ...loads,
+        heaviest: loads[heaviest]! - t.difficultyOrDefault,
+        m.uid: loads[m.uid]! + t.difficultyOrDefault,
+      };
+      final g = gapOf(after);
+      final roleFit = t.requiredRoles.any(
+        (r) => membersById[m.uid]!.preferredRoles.any((p) => _sameRole(p, r)),
+      );
+      final better = bestGap == null ||
+          g < bestGap ||
+          (g == bestGap && roleFit && !bestRole) ||
+          (g == bestGap && roleFit == bestRole && t.dueAt.isAfter(bestTask!.dueAt));
+      if (better) {
+        bestTask = t;
+        bestTo = m.uid;
+        bestGap = g;
+        bestRole = roleFit;
+      }
+    }
+  }
+
+  // 넘겨도 차이가 줄지 않으면 넘길 업무는 제안하지 않는다
+  final helps = bestGap != null && bestGap < gap;
+  return WorkloadBalance(
+    loads: loads,
+    gap: gap,
+    heaviest: heaviest,
+    moveTask: helps ? bestTask : null,
+    moveTo: helps ? bestTo : null,
+    gapAfterMove: helps ? bestGap : null,
+  );
+}
+
 /// 두 역할 이름이 같은 역할인지 (띄어쓰기 무시, 가운데점으로 묶인 역할은 나눠서도 본다)
 bool _sameRole(String a, String b) {
   String n(String s) => s.replaceAll(RegExp(r'\s+'), '');

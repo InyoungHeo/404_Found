@@ -176,4 +176,51 @@ void main() {
       expect(r.candidates[1].uid, 'c'); // 다음은 가장 고르게 나뉘는 C
     });
   });
+
+  group('업무 쏠림 확인 (23 AI 도우미 "역할 추천")', () {
+    test('나에게 몰렸으면 마감이 가장 늦은 업무를 B에게 넘기라고 한다', () {
+      // 남은 업무량(보통 2): 나 4개×2=8, B 2개×2=4, C 3개×2=6 → 차이 4
+      final b = workloadBalance(members, tasks);
+      expect(b.loads, {'me': 8, 'b': 4, 'c': 6});
+      expect(b.isEven, isFalse);
+      expect(b.heaviest, 'me');
+      // "발표 대본 작성"(10/30)을 B에게 → 나 6, B 6, C 6 → 차이 0
+      expect(b.moveTask!.id, 't4');
+      expect(b.moveTo, 'b');
+      expect(b.gapAfterMove, 0);
+    });
+
+    test('차이가 2 이하면 고르게 나뉜 것으로 본다', () {
+      // 나의 남은 업무만 쉬움(1) → 나 4, B 4, C 6 → 차이 2
+      final easy = [
+        for (final t in tasks)
+          t.assigneeId == 'me' ? t.copyWith(difficulty: 1) : t,
+      ];
+      final b = workloadBalance(members, easy);
+      expect(b.gap, 2);
+      expect(b.isEven, isTrue);
+      expect(b.moveTask, isNull);
+    });
+  });
+
+  group('역할 추천 (23 AI 도우미 "역할 추천")', () {
+    test('담당자보다 선호 역할이 더 맞는 팀원이 있는 업무를 찾는다', () {
+      // 나: 자료 검색·수집, 보고서 작성 / B: 데이터 시각화, 데이터 수집·정제 / C: PPT 제작, 발표
+      final r = roleSuggestions(members, tasks);
+      // 역할을 알 수 있는 남은 업무: 데이터 시각화 초안, 발표 대본 작성, 중간 발표 준비, 발표 자료 디자인
+      expect(r.checked, 4);
+      expect(r.suggestions.map((s) => s.task.id).toList(), ['t2', 't4']);
+
+      // "데이터 시각화 초안"(나) → B: 넘기면 나 6 · B 6 · C 6 → 고르게
+      final t2 = r.suggestions[0];
+      expect(t2.toUid, 'b');
+      expect(t2.roles, ['데이터 시각화']);
+      expect(t2.makesUneven, isFalse);
+
+      // "발표 대본 작성"(나) → C: 넘기면 C 8, B 4 → C에게 몰림 (경고, 그래서 뒤로)
+      final t4 = r.suggestions[1];
+      expect(t4.toUid, 'c');
+      expect(t4.makesUneven, isTrue);
+    });
+  });
 }
