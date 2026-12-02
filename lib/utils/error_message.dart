@@ -38,6 +38,8 @@ String errorReason(Object error) {
       case 'unauthenticated':
       case 'user-token-expired':
         return _login;
+      case 'invalid-credential': // Auth: 기기에 남은 Google 로그인 정보가 만료됨 (한 번 다시 시도해도 실패한 경우)
+        return '로그인 정보가 만료됐어요. 잠시 후 다시 시도해 주세요.';
       case 'not-found': // Firestore: 문서가 없음
       case 'object-not-found': // Storage: 파일이 없음
         return '이미 지워졌거나 찾을 수 없어요. 화면을 다시 열어 확인해 주세요.';
