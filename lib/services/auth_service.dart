@@ -28,7 +28,13 @@ class AuthService {
   static User? get currentUser => _auth.currentUser;
 
   /// Google 계정으로 로그인
-  static Future<UserCredential?> signInWithGoogle() async {
+  ///
+  /// 기기에 저장된 예전 Google ID 토큰이 만료돼서 Firebase가 거절하면
+  /// (firebase_auth/invalid-credential: "ID Token … is stale")
+  /// Google 연결을 끊어(disconnect, 실패하면 signOut) 저장된 토큰을 지우고 한 번만 다시 로그인한다.
+  /// 사용자는 계정 선택 창에서 계정을 한 번 더 고르기만 하면 된다.
+  /// isRetry: 다시 시도하는 중인지 (두 번째도 실패하면 더 반복하지 않고 오류를 넘긴다)
+  static Future<UserCredential?> signInWithGoogle({bool isRetry = false}) async {
     await _initializeGoogleSignIn();
 
     try {
@@ -48,6 +54,25 @@ class AuthService {
       await _saveUserInfo(userCredential.user!);
 
       return userCredential;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'invalid-credential' && !isRetry) {
+        debugPrint('Google 토큰이 만료돼서 Google 연결 해제 후 다시 로그인: ${e.message}');
+        try {
+          // signOut만으로는 기기(Google Play 서비스)에 남은 토큰이 그대로 다시 올 수 있어서
+          // disconnect로 이 앱의 Google 연결을 끊어 새 토큰을 받게 한다
+          await GoogleSignIn.instance.disconnect();
+        } catch (disconnectError) {
+          debugPrint('Google 연결 해제 오류: $disconnectError');
+          try {
+            await GoogleSignIn.instance.signOut();
+          } catch (signOutError) {
+            // 로그아웃까지 실패해도 다시 로그인은 시도해 본다
+            debugPrint('Google 로그아웃 오류: $signOutError');
+          }
+        }
+        return signInWithGoogle(isRetry: true);
+      }
+      rethrow;
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) {
         return null;
