@@ -97,7 +97,14 @@ class _NotificationTile extends StatelessWidget {
     final teamId = notification.teamId;
     if (teamId != null && teamId != TeamStore.team.value.id) {
       final other = TempStore.teamById(teamId);
-      if (other != null) TeamStore.openTeam(other);
+      if (other == null) {
+        // 내가 나갔거나 팀장이 삭제한 팀이면 열 수 없다
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('나갔거나 삭제된 팀의 알림이에요')));
+        return;
+      }
+      TeamStore.openTeam(other);
     }
     context.push(link);
   }

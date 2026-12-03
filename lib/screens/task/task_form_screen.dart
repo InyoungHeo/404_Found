@@ -98,7 +98,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         _original = task;
         _title.text = task.title;
         _description.text = task.description;
-        _assigneeId = task.assigneeId;
+        // 담당자가 나가서 비어 있는 업무(미배정)는 아무도 안 고른 상태로 시작 → 저장 전에 다시 고르게
+        _assigneeId = task.assigneeId.isEmpty ? null : task.assigneeId;
         _dueAt = task.dueAt;
         _dueText.text = formatYmd(task.dueAt);
         _reminders = task.reminders.toSet();

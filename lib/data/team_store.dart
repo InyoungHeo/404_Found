@@ -184,6 +184,20 @@ class TeamStore {
     notifications.value = sampleNotifications();
   }
 
+  // ───────────── 25 팀 나가기 · 팀 삭제 ─────────────
+
+  /// 지금 연 팀에서 나간다 (팀원만). 끝나면 팀 안 데이터를 비운다 → 화면은 03 팀 목록으로.
+  static Future<void> leaveCurrentTeam() async {
+    await TeamService.leaveTeam(team.value);
+    reset();
+  }
+
+  /// 지금 연 팀을 삭제한다 (팀장만). 하위 데이터는 서버가 정리한다.
+  static Future<void> deleteCurrentTeam() async {
+    await TeamService.deleteTeam(team.value);
+    reset();
+  }
+
   // ───────────── 읽기 ─────────────
 
   /// 팀 목록(03)에서 고른 팀을 연다.
@@ -439,8 +453,9 @@ class TeamStore {
     return null;
   }
 
-  /// uid → 화면에 보일 이름 (팀원이 아니면 '알 수 없음')
-  static String memberName(String uid) => memberById(uid)?.name ?? '알 수 없음';
+  /// uid → 화면에 보일 이름 (담당자를 비운 업무는 '미배정', 팀원이 아니면 '알 수 없음')
+  static String memberName(String uid) =>
+      uid.isEmpty ? '미배정' : (memberById(uid)?.name ?? '알 수 없음');
 
   /// 팀 일정과 시간이 겹치는 사람 이름 목록 (08 홈 배지, 20 달력 안내).
   /// 나도 포함하고 "나"로 쓰며, 나를 맨 앞에 둔다. (두 화면이 같은 규칙을 쓰게 한 곳에서 계산)

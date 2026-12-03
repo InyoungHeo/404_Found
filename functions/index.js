@@ -384,3 +384,24 @@ exports.cleanupDeletedTask = onDocumentDeleted(
         console.log(`업무 삭제 정리 완료: ${teamId}/${taskId}`);
     },
 );
+
+// 팀 삭제 정리 (25 팀 삭제, 팀장만)
+// 앱은 팀 문서 하나만 지우고, 그 아래 데이터는 여기서 서버가 정리한다.
+// (Firestore는 문서를 지워도 하위 컬렉션이 남아서)
+exports.cleanupDeletedTeam = onDocumentDeleted(
+    "teams/{teamId}",
+    async (event) => {
+        const { teamId } = event.params;
+        const teamRef = db.doc(`teams/${teamId}`);
+
+        // 1) Firestore: 팀원·업무(댓글·과제물 정보·평가)·일정·게시판(댓글) 전부 삭제
+        await db.recursiveDelete(teamRef);
+
+        // 2) Storage: 그 팀 폴더의 과제물 PDF 전부 삭제
+        await getStorage()
+            .bucket("teama-9c9cf.firebasestorage.app")
+            .deleteFiles({ prefix: `teams/${teamId}/` });
+
+        console.log(`팀 삭제 정리 완료: ${teamId}`);
+    },
+);
