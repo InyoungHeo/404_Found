@@ -48,7 +48,11 @@ class _TaskListScreenState extends State<TaskListScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text('담당자(${TeamStore.memberName(task.assigneeId)})만 완료할 수 있어요'),
+            content: Text(
+              task.assigneeId.isEmpty
+                  ? '담당자가 없는 업무예요. 업무 수정에서 담당자를 먼저 정해 주세요'
+                  : '담당자(${TeamStore.memberName(task.assigneeId)})만 완료할 수 있어요',
+            ),
           ),
         );
       return;

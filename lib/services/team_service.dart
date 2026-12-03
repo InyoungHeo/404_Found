@@ -218,6 +218,58 @@ class TeamService {
     }, SetOptions(merge: true));
   }
 
+  // ───────────── 25 팀 나가기 · 팀 삭제 ─────────────
+
+  /// 25 팀 나가기 (팀원만. 팀장은 나갈 수 없고 팀 삭제를 쓴다).
+  /// 아래 4가지를 배치(한 번에)로 처리해서, 중간에 끊겨도 반만 나가지는 일이 없게 한다.
+  /// 1) 내가 맡은 업무 → 담당자 비우기 (화면에는 "미배정", 다른 팀원이 10에서 다시 정함)
+  /// 2) 이 팀에 올린 내 개인 일정 지우기 (팀 일정은 그대로 둔다)
+  /// 3) 내 팀원 문서 지우기 (이 팀에서 고른 역할 · 07 시간표)
+  /// 4) 팀 memberIds에서 나 빼기
+  static Future<void> leaveTeam(Team team) async {
+    final user = _requireUser();
+    if (team.ownerId == user.uid) {
+      throw StateError('팀장은 팀을 나갈 수 없어요. 팀을 삭제해 주세요.');
+    }
+    final ref = _teams.doc(team.id);
+
+    final myTasks = await ref
+        .collection('tasks')
+        .where('assigneeId', isEqualTo: user.uid)
+        .get();
+    // 내 일정만 가져온 뒤 개인 일정만 고른다 (필드 두 개로 거르면 색인이 필요할 수 있어서)
+    final myEvents = await ref
+        .collection('events')
+        .where('ownerId', isEqualTo: user.uid)
+        .get();
+
+    final batch = _db.batch();
+    for (final d in myTasks.docs) {
+      batch.update(d.reference, {'assigneeId': ''});
+    }
+    for (final d in myEvents.docs) {
+      if (d.data()['type'] == 'personal') batch.delete(d.reference);
+    }
+    batch.delete(ref.collection('members').doc(user.uid));
+    batch.update(ref, {
+      'memberIds': FieldValue.arrayRemove([user.uid]),
+    });
+    await batch.commit();
+
+    _removeFromMyTeams(team.id);
+  }
+
+  /// 25 팀 삭제 (팀장만). 앱은 팀 문서 하나만 지운다.
+  /// 팀 아래 업무·팀원·일정·게시판·과제물 PDF는 서버(Cloud Function cleanupDeletedTeam)가 정리한다.
+  static Future<void> deleteTeam(Team team) async {
+    final user = _requireUser();
+    if (team.ownerId != user.uid) {
+      throw StateError('팀 삭제는 팀장만 할 수 있어요.');
+    }
+    await _teams.doc(team.id).delete();
+    _removeFromMyTeams(team.id);
+  }
+
   // ───────────── 도우미 ─────────────
 
   /// 팀원 문서 내용 (처음 만들 때)
@@ -229,6 +281,12 @@ class TeamService {
     ...ScheduleService.myScheduleData(),
     'joinedAt': FieldValue.serverTimestamp(),
   };
+
+  /// 나가거나 지운 팀을 실시간 목록이 오기 전에 내 팀 목록에서 먼저 뺀다.
+  static void _removeFromMyTeams(String teamId) {
+    TempStore.myTeams.value =
+        TempStore.myTeams.value.where((t) => t.id != teamId).toList();
+  }
 
   /// 실시간 목록이 도착하기 전에도 바로 보이게 내 팀 목록에 먼저 넣어 둔다.
   static void _putInMyTeams(Team team) {

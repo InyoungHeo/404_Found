@@ -20,6 +20,7 @@ import '../../utils/error_message.dart';
 /// - 선호 역할 ("팀원 보기 ›" → 25-1, "선호 역할 수정" → 06 수정 모드)
 /// - 내 일정 (매주 반복 시간표 + 시험기간·특정 날짜, "수정" → 07 수정 모드)
 /// - 설정: 일정 내용 공개 / 마감 리마인드 / 팀 변경·피드백 알림
+/// - 지금 팀 나가기(25-2, 팀원) 또는 팀 삭제(25-3, 팀장만) → 확인 창(25-4 · 25-5) → 03 팀 목록
 /// - 비밀번호 변경, 로그아웃, 회원 탈퇴
 ///
 /// TODO(Firebase 연결 후): 내 일정·설정은 users/{uid}에서 읽고 저장 (로그아웃은 AuthService.signOut()으로 연결됨)
@@ -40,6 +41,7 @@ class ProfileScreen extends StatelessWidget {
         TempStore.remindDeadline,
         TempStore.notifyTeamChanges,
         TeamStore.events,
+        TeamStore.team,
       ]),
       builder: (context, _) {
         return Scaffold(
@@ -59,6 +61,11 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.gap),
               _SettingsCard(),
               const SizedBox(height: AppSpacing.gap),
+              // 연 팀이 있을 때만: 팀원은 "나가기", 팀장은 "삭제"
+              if (TeamStore.team.value.id.isNotEmpty) ...[
+                _TeamLeaveCard(),
+                const SizedBox(height: AppSpacing.gap),
+              ],
               const _AccountCard(),
             ],
           ),
@@ -446,6 +453,111 @@ class _SettingsCard extends StatelessWidget {
           row('팀 변경 · 피드백 알림', '담당자·마감 변경, 수정 요청', TempStore.notifyTeamChanges.value,
               (v) => TempStore.notifyTeamChanges.value = v),
         ],
+      ),
+    );
+  }
+}
+
+/// 25-2 · 25-3 지금 팀 나가기 / 팀 삭제 카드
+/// - 팀원: "[팀 이름]에서 나가기" → 25-4 확인 → 맡은 업무는 미배정, 내 개인 일정·팀원 정보 삭제
+/// - 팀장: "[팀 이름] 삭제" → 25-5 확인 → 팀 문서 삭제 (하위 데이터는 서버가 정리)
+/// 팀장은 나갈 수 없다 (팀장 넘기기 기능이 없어서).
+class _TeamLeaveCard extends StatefulWidget {
+  @override
+  State<_TeamLeaveCard> createState() => _TeamLeaveCardState();
+}
+
+class _TeamLeaveCardState extends State<_TeamLeaveCard> {
+  bool _working = false; // 처리 중에 또 누르는 것 방지
+
+  Future<void> _confirm() async {
+    if (_working) return;
+    final team = TeamStore.team.value;
+    final leader = TeamStore.iAmLeader;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.white,
+        title: Text(
+          leader ? "'${team.name}' 팀을 삭제할까요?" : "'${team.name}' 팀에서 나갈까요?",
+          style: AppTextStyles.title18,
+        ),
+        content: Text(
+          leader
+              ? '팀원 모두에게서 팀이 사라지고 업무·일정·과제물·AI 평가·게시판이 모두 지워져요. '
+                  '지운 팀은 되돌릴 수 없어요.'
+              : '맡은 업무는 담당자 없음으로 바뀌고, 내 일정은 팀원에게 더 이상 보이지 않아요. '
+                  '다시 들어오려면 초대 코드가 필요해요.',
+          style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
+        ),
+        actions: [
+          AppButton(
+            label: '취소',
+            style: AppButtonStyle.outline,
+            size: AppButtonSize.small,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          AppButton(
+            label: leader ? '삭제' : '나가기',
+            style: AppButtonStyle.danger,
+            size: AppButtonSize.small,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    // 끝나면 팀 데이터가 비워져서 이 카드가 화면에서 사라진다(mounted = false).
+    // 그래서 화면 이동·안내에 쓸 것을 미리 꺼내 둔다.
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _working = true);
+    try {
+      if (leader) {
+        await TeamStore.deleteCurrentTeam();
+      } else {
+        await TeamStore.leaveCurrentTeam();
+      }
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(leader ? '팀을 삭제했어요' : '팀에서 나왔어요'),
+        ));
+      router.go(Routes.teams); // 03 팀 목록 (go라서 뒤로가기로 지운 팀에 돌아오지 않는다)
+    } catch (e) {
+      debugPrint('팀 나가기·삭제 오류: $e');
+      if (mounted) {
+        _snack(context, friendlyError(leader ? '팀을 삭제하지 못했어요.' : '팀에서 나가지 못했어요.', e));
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final team = TeamStore.team.value;
+    final leader = TeamStore.iAmLeader;
+    return AppCard(
+      shadow: false,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      child: InkWell(
+        onTap: _working ? null : _confirm,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  leader ? '${team.name} 삭제' : '${team.name}에서 나가기',
+                  style: AppTextStyles.body14Medium.copyWith(color: AppColors.alert),
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+            ],
+          ),
+        ),
       ),
     );
   }
