@@ -15,6 +15,7 @@ import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
+import '../metrics/metrics_widgets.dart' show MetricBar;
 
 /// 23 AI 도우미 (피그마 화면 23, 하단 탭: AI)
 ///
@@ -210,7 +211,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   String _historyText(_Message m) => switch (m.kind) {
     _Kind.meeting => '${m.text} (회의 후보: ${m.slots.map(formatMonthDayWeekdayTime).join(', ')})',
     _Kind.role => '[역할 추천 카드: 선호 역할이 더 맞는 업무와 팀원별 남은 업무량을 보여줌]',
-    _Kind.summary => '[진행 현황 카드: 마감 준수율, AI 평가 점수, 미해결 피드백, 이번 주 마감을 보여줌]',
+    _Kind.summary => '[진행 현황 카드: 진행률, 남은 업무, 마감 준수율, AI 평가 점수, 미해결 피드백, 이번 주 마감, 마감 지난 업무를 보여줌]',
     _Kind.assignee =>
       '[담당자 추천 카드: 업무 "${m.taskTitle}"는 '
           '${TeamStore.memberName(m.recommendation?.uid ?? '')}님 추천]',
@@ -801,14 +802,26 @@ class _MeetingAnswer extends StatelessWidget {
   }
 }
 
-/// 진행 현황 요약 답: 마감 준수율 / AI 평가 점수 / 남은 것 + "지표 자세히 보기"
+/// 진행 현황 요약 답: 진행률(막대) · 남은 업무 / 마감 준수율 / AI 평가 점수 / 남은 것
+/// / 마감 지난 업무(최대 3개) + "지표 자세히 보기"
 class _SummaryAnswer extends StatelessWidget {
   const _SummaryAnswer();
+
+  /// 마감 지난 업무는 이만큼만 이름을 보여 주고 나머지는 "외 n건"
+  static const _overdueShown = 3;
 
   @override
   Widget build(BuildContext context) {
     final tasks = TeamStore.tasks.value;
-    final rate = deadlineRate(tasks, TeamStore.now);
+    final now = TeamStore.now;
+    // 진행률: 08 팀 홈과 같은 계산 (완료 ÷ 전체)
+    final progress = teamProgress(tasks);
+    final remaining = progress.total - progress.done;
+    // 마감이 지났는데 안 끝낸 업무 (마감이 오래된 순)
+    final overdue = tasks.where((t) => t.isOverdue(now)).toList()
+      ..sort((a, b) => a.dueAt.compareTo(b.dueAt));
+    final secondary = AppTextStyles.caption12.copyWith(color: AppColors.textSecondary);
+    final rate = deadlineRate(tasks, now);
     final deadline = rate.percent;
     final ai = averageScore(taskScores(tasks, TeamStore.evaluations.value));
     final unresolved = TeamStore.comments.value.values.fold<int>(
@@ -847,14 +860,57 @@ class _SummaryAnswer extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // 진행률 + 막대 + 남은 업무
+        row('진행률', '${progress.percent}%'),
+        const SizedBox(height: 4),
+        MetricBar(value: progress.ratio, height: 6),
+        const SizedBox(height: 4),
+        Text(
+          '완료 ${progress.done} / 전체 ${progress.total} · 남은 업무 $remaining개',
+          style: secondary,
+        ),
+        const SizedBox(height: 6),
         row('마감 준수율', deadline == null ? '–' : '$deadline%'),
         row('AI 평가 점수', ai == null ? '–' : '$ai점'),
         const SizedBox(height: 6),
         Text(
-          '미해결 피드백 $unresolved건과 이번 주 마감 $dueThisWeek건이 남았어요.'
-          '${rate.overdue > 0 ? ' 마감이 지났는데 안 끝낸 업무도 ${rate.overdue}건 있어요.' : ''}',
+          '미해결 피드백 $unresolved건과 이번 주 마감 $dueThisWeek건이 남았어요.',
           style: AppTextStyles.body14,
         ),
+        // 마감 지난 업무 (없으면 안 보임)
+        if (overdue.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.alertBg,
+              borderRadius: BorderRadius.circular(AppRadius.input),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.alert),
+                    const SizedBox(width: 4),
+                    Text(
+                      '마감 지난 업무 ${overdue.length}건',
+                      style: AppTextStyles.caption13Medium.copyWith(color: AppColors.alert),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                for (final t in overdue.take(_overdueShown))
+                  Text(
+                    '· ${t.title} (${TeamStore.memberName(t.assigneeId)}) · ${overdueDays(t, now)}일 지남',
+                    style: AppTextStyles.caption13Medium.copyWith(fontWeight: FontWeight.w400),
+                  ),
+                if (overdue.length > _overdueShown)
+                  Text('외 ${overdue.length - _overdueShown}건', style: secondary),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         AppButton(
           label: '지표 자세히 보기',
