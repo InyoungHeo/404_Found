@@ -88,6 +88,22 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   /// Gemini 답을 기다리는 중
   bool _thinking = false;
 
+  /// "어떤 업무의 담당자를 추천할까요?"라고 물은 뒤 업무 이름을 기다리는 중
+  bool _awaitingTaskTitle = false;
+
+  /// 바꿀 대상을 알 수 없을 때 되묻는 말 ("그거 좀 바꿔줘")
+  static const _askWhatToChange =
+      '어떤 걸 바꿀까요?\n바꿀 업무나 일정 이름과 무엇을 바꿀지 알려 주세요.';
+
+  /// 질문이 너무 길면 Gemini에 보내지 않고 하나씩 물어 달라고 안내한다
+  static const _maxQuestionLength = 300;
+  static const _askOneAtATime =
+      '질문이 길어서 한 번에 정확하게 답하기 어려워요.\n궁금한 걸 하나씩 물어봐 주시면 차근차근 답해 드릴게요.';
+
+  /// 업무 이름 없이 담당자 추천을 부탁했을 때 되묻는 말
+  static const _askTaskTitle =
+      '어떤 업무의 담당자를 추천할까요?\n업무 이름을 알려 주세요. (예: API 연결)';
+
   final _gemini = GeminiService();
 
   /// 이 문장들은 뜻이 분명해서 Gemini 없이 바로 실행한다 (띄어쓰기·문장부호 무시, 완전히 같을 때만)
@@ -100,6 +116,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     '역할분배해줘': 'recommend_roles',
     '진행현황요약해줘': 'summarize_progress',
     '진행현황알려줘': 'summarize_progress',
+    '담당자추천해줘': 'ask_task_title',
   };
 
   /// 같은 질문 + 같은 팀 정보면 Gemini를 다시 부르지 않고 저장한 답을 쓴다 (앱을 끄면 사라짐)
@@ -159,6 +176,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   /// 빠른 버튼: Gemini 없이 바로 답한다
   void _sendQuick(String prompt) {
     if (_thinking) return;
+    _awaitingTaskTitle = false; // 다른 버튼을 누르면 업무 이름 기다리기는 끝
     setState(() {
       _messages.add(_Message.user(prompt));
       _messages.add(_answer(prompt));
@@ -215,6 +233,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _Kind.assignee =>
       '[담당자 추천 카드: 업무 "${m.taskTitle}"는 '
           '${TeamStore.memberName(m.recommendation?.uid ?? '')}님 추천]',
+    // 긴 질문은 Gemini에 보내지 않았으니 기록에도 통째로 넣지 않는다 (크레딧·엉뚱한 답 방지)
+    _ when m.fromUser && m.text.length > _maxQuestionLength =>
+      '(긴 질문, 하나씩 물어 달라고 안내함)',
     _ => m.text,
   };
 
@@ -225,8 +246,26 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     String text,
     List<({bool fromUser, String text})> recent,
   ) async {
+    // 긴 질문은 여러 부탁이 섞여서 하나만 답하게 되므로, 하나씩 물어 달라고 안내한다
+    if (text.length > _maxQuestionLength) {
+      _awaitingTaskTitle = false; // 업무 이름을 기다리던 중이었어도 끝낸다
+      return _Message.ai(_askOneAtATime);
+    }
+
     final key = _normalize(text);
     final exact = _exactActions[key];
+
+    // 바로 전에 "어떤 업무의 담당자를 추천할까요?"라고 물었으면, 이번 말을 업무 이름으로 본다
+    // (다른 기능을 부탁하는 말이나 질문이면 평소처럼 처리한다)
+    if (_awaitingTaskTitle) {
+      _awaitingTaskTitle = false;
+      final title = _quotedTitle(text) ?? text.trim();
+      final isOtherRequest = exact != null ||
+          title.length > 30 ||
+          _has(text, ['?', '회의', '요약', '현황', '진행', '역할', '알려']);
+      if (!isOtherRequest) return _assigneeMessage(title, '');
+    }
+
     if (exact != null) return _runAction(exact);
 
     if (_aiDownReason != null) {
@@ -245,7 +284,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         history: recent,
       );
       _cache[cacheKey] = r;
-      return _fromReply(r);
+      // await를 붙여야 _fromReply 안에서 난 오류도 아래 catch가 잡는다
+      return await _fromReply(r);
     } catch (e) {
       debugPrint('AI 도우미 오류, 낱말 규칙으로 대신 답함: $e');
       final reason = e is GeminiEvaluationException ? e.message : '$e';
@@ -259,11 +299,20 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Future<_Message> _fromReply(AssistantReply r) async {
     if (r.action == 'recommend_assignee') {
       final title = '${r.args['title'] ?? ''}'.trim();
-      // 업무 이름을 못 알아들었으면 팀 전체 역할 추천으로 대신 답한다
-      if (title.isEmpty) return _Message.ai('', kind: _Kind.role);
+      // 업무 이름이 없으면 어떤 업무인지 되묻는다
+      if (title.isEmpty) return _askTitleMessage();
       return _assigneeMessage(title, '${r.args['description'] ?? ''}'.trim());
     }
-    return r.action != null ? _runAction(r.action!) : _Message.ai(r.text ?? '');
+    final text = r.text ?? '';
+    // Gemini가 글로 업무 이름을 되물었으면 다음 말을 업무 이름으로 받는다
+    if (r.action == null && text.contains('어떤 업무의 담당자')) _awaitingTaskTitle = true;
+    return r.action != null ? _runAction(r.action!) : _Message.ai(text);
+  }
+
+  /// 어떤 업무의 담당자를 추천할지 되묻기
+  _Message _askTitleMessage() {
+    _awaitingTaskTitle = true;
+    return _Message.ai(_askTaskTitle);
   }
 
   /// 업무 하나의 담당자 추천 (10 업무 화면 "AI 추천 받기"와 같은 방식)
@@ -340,6 +389,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     'find_meeting_slots' => _meetingMessage(),
     'recommend_roles' => _Message.ai('', kind: _Kind.role),
     'summarize_progress' => _Message.ai('', kind: _Kind.summary),
+    'ask_task_title' => _askTitleMessage(),
     _ => _Message.ai('아직 이 요청은 도와드리기 어려워요. 아래 버튼으로 물어봐 주세요.'),
   };
 
@@ -371,6 +421,23 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       return one.length > n ? '${one.substring(0, n)}…' : one;
     }
 
+    // 숫자는 화면(08, 16~19)과 같은 함수로 앱이 계산해서 넣는다 (Gemini가 직접 세면 틀릴 수 있다)
+    final now = TeamStore.now;
+    final evaluations = TeamStore.evaluations.value;
+    final progress = teamProgress(tasks);
+    final teamRate = deadlineRate(tasks, now);
+    final teamAi = averageScore(taskScores(tasks, evaluations));
+    final teamOverdue = tasks.where((t) => t.isOverdue(now)).length;
+    final metrics = {
+      for (final x in allMemberMetrics(members, tasks, evaluations, now)) x.member.uid: x,
+    };
+    String rateText(DeadlineRate d) =>
+        d.percent == null ? '아직 없음' : '${d.percent}% (${deadlineFormula(d)})';
+    // 업무량 = 난이도 합 (쉬움 1 · 보통 2 · 어려움 3)
+    int load(String uid, {required bool remainingOnly}) => tasks
+        .where((t) => t.assigneeId == uid && (!remainingOnly || !t.isDone))
+        .fold<int>(0, (s, t) => s + t.difficultyOrDefault);
+
     final lines = <String>[
       '오늘: ${day(today)}',
       '팀: ${team.name}'
@@ -378,24 +445,44 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           '${team.finalDueAt == null ? '' : ' / 최종 마감 ${day(team.finalDueAt!)}'}',
       '나: ${TeamStore.memberName(me)}',
       '',
-      '팀원:',
+      '팀 지표 (앱이 계산한 값):',
+      '· 진행률 ${progress.percent}% (완료 ${progress.done} / 전체 ${progress.total})'
+          ' / 남은 업무 ${progress.total - progress.done}개 / 마감 지난 업무 $teamOverdue개',
+      '· 마감 준수율 ${rateText(teamRate)}'
+          ' / AI 평가 평균 ${teamAi == null ? '없음' : '$teamAi점'}'
+          ' / 종합 점수 ${overallText(overallScore(teamRate.percent, teamAi))}',
+      '',
+      '팀원 (남은 업무량 = 남은 업무 난이도 합, 맡은 업무량 = 완료 포함 난이도 합, 쉬움 1 · 보통 2 · 어려움 3):',
       for (final m in members)
         '· ${m.name}${m.uid == me ? '(나)' : ''}'
             '${m.uid == team.ownerId ? ' [팀장]' : ''}'
             ' / 선호 역할: ${m.preferredRoles.isEmpty ? '없음' : m.preferredRoles.join(', ')}'
+            ' / 완료 ${memberWorkload(tasks, m.uid).done} / 전체 ${memberWorkload(tasks, m.uid).total}'
             ' / 남은 업무 ${remainingCount(tasks, m.uid)}개'
-            ' (업무량 ${tasks.where((t) => t.assigneeId == m.uid && !t.isDone).fold<int>(0, (s, t) => s + t.difficultyOrDefault)})',
+            ' / 남은 업무량 ${load(m.uid, remainingOnly: true)}'
+            ' / 맡은 업무량 ${load(m.uid, remainingOnly: false)}'
+            ' / 마감 준수율 ${metrics[m.uid] == null ? '아직 없음' : rateText(metrics[m.uid]!.deadline)}'
+            ' / AI 평가 ${metrics[m.uid]?.aiAverage == null ? '없음' : '${metrics[m.uid]!.aiAverage}점'}'
+            ' / 종합 점수 ${overallText(metrics[m.uid]?.overall)}',
       '',
-      '업무 (마감 빠른 순, 최대 40개, 업무량 = 남은 업무 난이도 합: 쉬움 1 · 보통 2 · 어려움 3):',
+      '업무 (마감 빠른 순, 최대 40개):',
     ];
 
     final sorted = [...tasks]..sort((a, b) => a.dueAt.compareTo(b.dueAt));
     for (final t in sorted.take(40)) {
-      final state = t.isDone
-          ? '완료'
-          : t.dueAt.isBefore(today)
-          ? '마감 지남'
-          : '진행 중';
+      // 완료: 완료일과 기한 내/지연 · 남은 업무: D-day 또는 며칠 지났는지 (17 화면과 같은 계산)
+      final String state;
+      if (t.isDone) {
+        final c = t.completedAt;
+        state = c == null
+            ? '완료'
+            : '완료 ${day(c)} (${t.isOnTime ? '기한 내' : '${lateDays(t)}일 지연'})';
+      } else if (t.isOverdue(now)) {
+        state = '마감 지남 (${overdueDays(t, now)}일 지남)';
+      } else {
+        final left = dateOnly(t.dueAt).difference(today).inDays;
+        state = left <= 0 ? '진행 중 (오늘 마감)' : '진행 중 (D-$left)';
+      }
       final subs = TeamStore.submissionsOf(t.id);
       final ev = TeamStore.latestEvaluation(t.id);
       final open = unresolvedCount(TeamStore.commentsOf(t.id));
@@ -408,6 +495,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         if (t.requiredRoles.isNotEmpty) '필요 역할 ${t.requiredRoles.join(', ')}',
         subs.isEmpty ? '과제물 없음' : '과제물 v${subs.last.version}',
         if (ev != null) 'AI 평가 ${ev.totalScore}점',
+        // 내 업무만 AI 평가 요약 한 줄 ("내 보고서 뭐 고쳐야 돼?"용, 길어지지 않게)
+        if (ev != null && t.assigneeId == me && ev.summaryLines.isNotEmpty)
+          'AI 평가 요약: ${cut(ev.summaryLines.first, 60)}',
         if (open > 0) '미해결 피드백 $open건',
         if (t.description.trim().isNotEmpty) '설명: ${cut(t.description, 60)}',
       ];
@@ -447,6 +537,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       // "완료된 거 빼고 알려줘"처럼 조회 질문에도 들어가는 '빼', '말고'는 넣지 않는다
       '취소', '삭제', '지워', '바꿔', '변경', '수정', '옮겨', '미뤄',
     ]);
+    // "그거 좀 바꿔줘"처럼 무엇을 바꿀지 모르면 먼저 되묻는다
+    if (isChange && _has(text, ['그거', '이거', '저거', '그것', '이것', '저것'])) {
+      return _Message.ai(_askWhatToChange);
+    }
     if (isChange) {
       return _Message.ai(
         aiFailedReason != null
@@ -463,6 +557,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             ? 'AI에게 묻지 못해서 업무 이름의 단어로 역할을 찾고, 난이도는 보통으로 계산했어요.'
             : '난이도는 보통으로 계산했어요.',
       );
+    }
+    // "담당자 누구야?" 같은 조회 질문은 되묻지 않게 '누구', '누가'는 넣지 않는다
+    if (quoted == null && _has(text, ['담당자']) && _has(text, ['추천', '정해'])) {
+      return _askTitleMessage();
     }
     if (_has(text, ['회의', '시간', '미팅', '일정'])) {
       return _meetingMessage();
