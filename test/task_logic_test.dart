@@ -175,6 +175,34 @@ void main() {
       expect(r.candidates.first.warnings, contains('업무가 한쪽으로 몰려요'));
       expect(r.candidates[1].uid, 'c'); // 다음은 가장 고르게 나뉘는 C
     });
+
+    test('추천 첫 문장: 역할이 맞고 가장 고르게 나뉨', () {
+      final r = recommendAssignee(
+        title: '데이터 시각화 초안',
+        description: '',
+        dueAt: null,
+        members: members,
+        tasks: tasks,
+        events: events,
+      )!;
+      expect(
+        assigneeHeadline('비', r),
+        '비님이 선호 역할 "데이터 시각화"에 맞고, 맡으면 업무도 가장 고르게 나뉘어요.',
+      );
+    });
+
+    test('추천 첫 문장: 역할이 맞는 사람이 없으면 고르게 나뉘는 사람', () {
+      final r = recommendAssignee(
+        title: '최종 보고서 본문 작성',
+        description: '',
+        dueAt: null,
+        members: members,
+        tasks: tasks,
+        events: events,
+        requiredRoles: ['아무도 없는 역할'],
+      )!;
+      expect(assigneeHeadline('비', r), startsWith('선호 역할이 맞는 사람이 없어서'));
+    });
   });
 
   group('업무 쏠림 확인 (23 AI 도우미 "역할 추천")', () {

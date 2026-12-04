@@ -317,6 +317,26 @@ AssigneeRecommendation? recommendAssignee({
   );
 }
 
+/// 추천 첫 문장 (10 업무 화면 "AI 추천 받기"와 23 AI 도우미가 같이 쓴다)
+/// 이름 뒤 "님"은 이 문장에만 붙인다.
+String assigneeHeadline(String name, AssigneeRecommendation r) {
+  final best = r.candidates.isEmpty ? null : r.candidates.first;
+  final roles = best?.matchedRoles ?? const <String>[];
+  final roleText = roles.map((x) => '"$x"').join(', ');
+  if (roles.isEmpty) {
+    return '선호 역할이 맞는 사람이 없어서, 맡으면 업무가 가장 고르게 나뉘는 $name님을 추천해요.';
+  }
+  final who = '$name님이';
+  final over = (best?.gap ?? r.minGap) - r.minGap;
+  if (over == 0) {
+    return '$who 선호 역할 $roleText에 맞고, 맡으면 업무도 가장 고르게 나뉘어요.';
+  }
+  if (over <= unevenGapMargin) {
+    return '$who 선호 역할 $roleText에 맞고, 맡아도 업무가 비교적 고르게 나뉘어요.';
+  }
+  return '$who 선호 역할 $roleText에 맞아요. 다만 업무가 조금 몰릴 수 있어요. 2순위도 확인해 보세요.';
+}
+
 // ───────────── 역할 추천 (23 AI 도우미 "역할 추천") ─────────────
 
 /// 지금 담당자보다 선호 역할이 더 잘 맞는 사람이 있는 업무

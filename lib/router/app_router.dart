@@ -132,7 +132,11 @@ final appRouter = GoRouter(
 
     // ── 2. 업무 · 과제 평가 (하단 탭 없이 전체 화면) ──
     // 주의: 'new'가 ':taskId'보다 먼저 있어야 '/tasks/new'가 새 업무 화면으로 간다.
-    GoRoute(path: Routes.taskNew, builder: (context, state) => const TaskFormScreen()),
+    GoRoute(
+      path: Routes.taskNew,
+      builder: (context, state) =>
+          TaskFormScreen(initialTitle: state.uri.queryParameters['title']),
+    ),
     GoRoute(
       path: '/tasks/:taskId',
       builder: (context, state) => TaskDetailScreen(taskId: _id(state, 'taskId')),

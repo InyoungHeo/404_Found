@@ -96,6 +96,7 @@ class GeminiService {
   static const assistantActions = <String>[
     'find_meeting_slots',
     'recommend_roles',
+    'recommend_assignee',
     'summarize_progress',
   ];
 
@@ -114,9 +115,20 @@ class GeminiService {
         'recommend_roles',
         '이미 나눈 업무를 점검한다. 담당자의 선호 역할과 안 맞고 다른 팀원과 더 잘 맞는 업무, '
             '팀원별 남은 업무량과 업무가 한 사람에게 몰렸는지를 보여준다. '
-            '역할 추천·분배, 누가 뭘 맡으면 좋을지, 업무가 몰렸는지 물을 때 쓴다.',
+            '업무 이름 없이 역할 추천·분배, 누가 뭘 맡으면 좋을지, 업무가 몰렸는지 물을 때 쓴다. '
+            '특정 업무 이름을 대고 누구에게 맡길지 물으면 recommend_assignee를 쓴다.',
         parameters: {'reason': Schema.string(description: '사용자 요청을 한 줄로 요약')},
         optionalParameters: ['reason'],
+      ),
+      FunctionDeclaration(
+        'recommend_assignee',
+        '업무 하나를 누구에게 맡기면 좋을지 담당자를 추천한다. '
+            '"새 업무 OO 누구한테 맡기면 좋을까?", "OO는 누가 하면 좋아?"처럼 업무 이름이 나올 때 쓴다.',
+        parameters: {
+          'title': Schema.string(description: '업무 이름 (사용자가 말한 그대로)'),
+          'description': Schema.string(description: '사용자가 말한 업무 설명, 없으면 빈 문자열'),
+        },
+        optionalParameters: ['description'],
       ),
       FunctionDeclaration(
         'summarize_progress',
@@ -130,7 +142,8 @@ class GeminiService {
 
   static const _assistantRule = '''
 너는 대학생 팀 프로젝트 관리 앱 "TeamA+"의 AI 도우미야.
-- 회의 시간 찾기, 역할·업무 분배 추천, 진행 현황 요약 요청이면 알맞은 함수를 호출해. 이 세 가지는 직접 답을 지어내지 마.
+- 회의 시간 찾기, 역할·업무 분배 추천, 업무 담당자 추천, 진행 현황 요약 요청이면 알맞은 함수를 호출해. 이 기능들은 직접 답을 지어내지 마.
+- 업무 이름을 대고 누구에게 맡길지 물으면(예: "새 업무 'API 연결' 누구한테 맡기면 좋을까?") recommend_assignee에 그 업무 이름을 넣어 호출해.
 - 그 밖의 질문은 [지금 팀 정보]만 근거로 답해. 정보에 없는 내용은 모른다고 말하고 지어내지 마. 이런 질문에 답할 수 있어:
   · 내 업무·마감: "이번 주 내 마감 뭐야?", "내가 할 거 뭐 남았어?" → (나) 표시된 업무에서 찾아
   · 팀원 업무: "OO는 뭐 맡았어?", "마감 지난 업무 있어?", "누가 제일 바빠?"
@@ -226,7 +239,7 @@ class GeminiService {
         final calls = r.functionCalls.toList();
         if (calls.isNotEmpty && assistantActions.contains(calls.first.name)) {
           debugPrint('AI 도우미가 고른 기능: ${calls.first.name}');
-          return AssistantReply.action(calls.first.name);
+          return AssistantReply.action(calls.first.name, args: calls.first.args);
         }
         final text = r.text?.trim() ?? '';
         if (text.isEmpty) throw const _EmptyResponse();
@@ -885,11 +898,14 @@ final _evaluationSchema = Schema.object(properties: {
 
 /// AI 도우미 답: 앱 기능 실행(action) 또는 글 답(text) 중 하나
 class AssistantReply {
-  const AssistantReply.action(String this.action) : text = null;
-  const AssistantReply.text(String this.text) : action = null;
+  const AssistantReply.action(String this.action, {this.args = const {}}) : text = null;
+  const AssistantReply.text(String this.text) : action = null, args = const {};
 
   /// GeminiService.assistantActions 중 하나
   final String? action;
+
+  /// 함수에 넘긴 값 (예: recommend_assignee의 title)
+  final Map<String, Object?> args;
 
   /// Gemini가 직접 쓴 답
   final String? text;
