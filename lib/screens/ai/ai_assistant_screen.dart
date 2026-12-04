@@ -42,9 +42,16 @@ class _Message {
   _Message.user(this.text)
     : fromUser = true,
       kind = _Kind.text,
-      slots = const [];
-  _Message.ai(this.text, {this.kind = _Kind.text, this.slots = const []})
-    : fromUser = false;
+      slots = const [],
+      taskTitle = '',
+      recommendation = null;
+  _Message.ai(
+    this.text, {
+    this.kind = _Kind.text,
+    this.slots = const [],
+    this.taskTitle = '',
+    this.recommendation,
+  }) : fromUser = false;
 
   final bool fromUser;
   final String text;
@@ -52,10 +59,16 @@ class _Message {
 
   /// 회의 시간 후보 (kind == meeting)
   final List<DateTime> slots;
+
+  /// 담당자를 추천한 업무 이름 (kind == assignee)
+  final String taskTitle;
+
+  /// 담당자 추천 결과 (kind == assignee)
+  final AssigneeRecommendation? recommendation;
 }
 
 /// AI 답 종류
-enum _Kind { text, meeting, summary, role, loading }
+enum _Kind { text, meeting, summary, role, assignee, loading }
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final _input = TextEditingController();
@@ -198,6 +211,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _Kind.meeting => '${m.text} (회의 후보: ${m.slots.map(formatMonthDayWeekdayTime).join(', ')})',
     _Kind.role => '[역할 추천 카드: 선호 역할이 더 맞는 업무와 팀원별 남은 업무량을 보여줌]',
     _Kind.summary => '[진행 현황 카드: 마감 준수율, AI 평가 점수, 미해결 피드백, 이번 주 마감을 보여줌]',
+    _Kind.assignee =>
+      '[담당자 추천 카드: 업무 "${m.taskTitle}"는 '
+          '${TeamStore.memberName(m.recommendation?.uid ?? '')}님 추천]',
     _ => m.text,
   };
 
@@ -239,8 +255,84 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     }
   }
 
-  _Message _fromReply(AssistantReply r) =>
-      r.action != null ? _runAction(r.action!) : _Message.ai(r.text ?? '');
+  Future<_Message> _fromReply(AssistantReply r) async {
+    if (r.action == 'recommend_assignee') {
+      final title = '${r.args['title'] ?? ''}'.trim();
+      // 업무 이름을 못 알아들었으면 팀 전체 역할 추천으로 대신 답한다
+      if (title.isEmpty) return _Message.ai('', kind: _Kind.role);
+      return _assigneeMessage(title, '${r.args['description'] ?? ''}'.trim());
+    }
+    return r.action != null ? _runAction(r.action!) : _Message.ai(r.text ?? '');
+  }
+
+  /// 업무 하나의 담당자 추천 (10 업무 화면 "AI 추천 받기"와 같은 방식)
+  /// Gemini가 필요한 역할과 난이도를 보고 → 계산식(recommendAssignee)이 담당자를 고른다.
+  Future<_Message> _assigneeMessage(String title, String description) async {
+    final members = TeamStore.members.value;
+    final roleOptions = {for (final m in members) ...m.preferredRoles}.toList();
+    try {
+      final a = await _gemini.analyzeTask(
+        title: title,
+        description: description,
+        roleOptions: roleOptions,
+        referenceTasks: [
+          for (final t in _tasksExcept(title))
+            if (t.difficulty != null) (title: t.title, difficulty: t.difficulty!),
+        ],
+      );
+      return _assigneeResult(
+        title,
+        description,
+        roles: a.roles,
+        difficulty: a.difficulty,
+        note: 'AI가 본 난이도: ${_levels[a.difficulty] ?? '보통'}',
+      );
+    } catch (e) {
+      debugPrint('업무 분석 오류, 단어로 역할을 찾음: $e');
+      return _assigneeResult(
+        title,
+        description,
+        note: 'AI가 판단하지 못해서 업무 이름의 단어로 역할을 찾고, 난이도는 보통으로 계산했어요.',
+      );
+    }
+  }
+
+  static const _levels = {1: '쉬움', 2: '보통', 3: '어려움'};
+
+  /// 같은 이름의 업무가 이미 있으면 그 업무는 빼고 센다 (자기 자신 때문에 업무량이 늘지 않게)
+  List<Task> _tasksExcept(String title) {
+    final key = _normalize(title);
+    return TeamStore.tasks.value.where((t) => _normalize(t.title) != key).toList();
+  }
+
+  /// 계산식으로 담당자를 고른다 (Gemini 없이)
+  _Message _assigneeResult(
+    String title,
+    String description, {
+    List<String>? roles,
+    int difficulty = 2,
+    required String note,
+  }) {
+    final r = recommendAssignee(
+      title: title,
+      description: description,
+      dueAt: null, // 마감일은 아직 몰라서 개인 일정 경고는 업무 화면에서 확인한다
+      members: TeamStore.members.value,
+      tasks: _tasksExcept(title),
+      events: TeamStore.events.value,
+      requiredRoles: roles,
+      difficulty: difficulty,
+    );
+    if (r == null) return _Message.ai('팀원이 없어서 담당자를 추천할 수 없어요.');
+    return _Message.ai(note, kind: _Kind.assignee, taskTitle: title, recommendation: r);
+  }
+
+  /// "새 업무 'API 연결' 누구한테 맡겨?"처럼 따옴표 안에 쓴 업무 이름
+  static String? _quotedTitle(String text) {
+    final m = RegExp('[\'"‘’“”]([^\'"‘’“”]{1,40})[\'"‘’“”]').firstMatch(text);
+    final t = m?.group(1)?.trim();
+    return t == null || t.isEmpty ? null : t;
+  }
 
   /// Gemini가 고른 기능을 앱이 실행한다
   _Message _runAction(String action) => switch (action) {
@@ -359,6 +451,16 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         aiFailedReason != null
             ? 'AI에게 묻지 못했어요.\n이유: $aiFailedReason\n일정·업무를 바꾸거나 지우는 건 일정 탭이나 업무 화면에서 직접 할 수 있어요.'
             : '일정·업무를 바꾸거나 지우는 건 일정 탭이나 업무 화면에서 직접 할 수 있어요.',
+      );
+    }
+    final quoted = _quotedTitle(text);
+    if (quoted != null && _has(text, ['맡', '담당', '누구', '누가'])) {
+      return _assigneeResult(
+        quoted,
+        '',
+        note: aiFailedReason != null
+            ? 'AI에게 묻지 못해서 업무 이름의 단어로 역할을 찾고, 난이도는 보통으로 계산했어요.'
+            : '난이도는 보통으로 계산했어요.',
       );
     }
     if (_has(text, ['회의', '시간', '미팅', '일정'])) {
@@ -547,6 +649,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       ),
       _Kind.summary => const _SummaryAnswer(),
       _Kind.role => const _RoleAnswer(),
+      _Kind.assignee => _AssigneeAnswer(
+        title: m.taskTitle,
+        recommendation: m.recommendation!,
+        note: m.text,
+      ),
       _Kind.loading => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -756,6 +863,72 @@ class _SummaryAnswer extends StatelessWidget {
           expand: true,
           onPressed: () => context.go(Routes.metrics),
         ),
+      ],
+    );
+  }
+}
+
+/// 담당자 추천 답 ("새 업무 'API 연결' 누구한테 맡기면 좋을까?")
+/// 10 업무 화면 "AI 추천 받기"와 같은 계산. 실제로 맡기는 건 새 업무 화면에서 사람이 한다.
+class _AssigneeAnswer extends StatelessWidget {
+  const _AssigneeAnswer({
+    required this.title,
+    required this.recommendation,
+    required this.note,
+  });
+
+  final String title;
+  final AssigneeRecommendation recommendation;
+
+  /// AI가 본 난이도 등 한 줄
+  final String note;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = recommendation;
+    final secondary = AppTextStyles.caption12.copyWith(color: AppColors.textSecondary);
+    final top = r.candidates.take(3).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('"$title" 담당자 추천', style: AppTextStyles.body14Medium),
+        const SizedBox(height: 4),
+        Text(
+          assigneeHeadline(TeamStore.memberName(r.uid), r),
+          style: AppTextStyles.body14,
+        ),
+        const SizedBox(height: 4),
+        if (r.neededRoles.isNotEmpty)
+          Text('필요한 역할: ${r.neededRoles.join(', ')}', style: secondary),
+        if (note.isNotEmpty) Text(note, style: secondary),
+        const SizedBox(height: 8),
+        for (var i = 0; i < top.length; i++) ...[
+          Text(
+            '${i + 1}. ${TeamStore.memberName(top[i].uid)} · '
+            '맡으면 업무량 ${top[i].loadBefore} → ${top[i].loadsAfter[top[i].uid] ?? top[i].loadBefore}',
+            style: AppTextStyles.caption13Medium.copyWith(fontWeight: FontWeight.w400),
+          ),
+          if (top[i].warnings.isNotEmpty)
+            Text.rich(
+              TextSpan(children: [
+                const TextSpan(text: '⚠ ', style: TextStyle(color: AppColors.alert)),
+                TextSpan(text: top[i].warnings.join(' · ')),
+              ]),
+              style: secondary,
+            ),
+          const SizedBox(height: 2),
+        ],
+        Text('업무량은 지금까지 맡은 업무(완료 포함)의 난이도 합이에요 (쉬움 1 · 보통 2 · 어려움 3)', style: secondary),
+        const SizedBox(height: 10),
+        AppButton(
+          label: '이 업무 만들기',
+          style: AppButtonStyle.outline,
+          size: AppButtonSize.small,
+          expand: true,
+          onPressed: () => context.push(Routes.taskNewWith(title)),
+        ),
+        const SizedBox(height: 6),
+        Text('새 업무 화면에서 마감일을 넣고 "AI 추천 받기"로 다시 확인할 수 있어요.', style: secondary),
       ],
     );
   }

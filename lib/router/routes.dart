@@ -37,6 +37,8 @@ class Routes {
 
   // ── 2. 업무 · 과제 평가 ──
   static const taskNew = '/tasks/new'; // 10 새 업무
+  static String taskNewWith(String title) => // 10 새 업무 (업무명 미리 넣기)
+      '/tasks/new?title=${Uri.encodeQueryComponent(title)}';
   static String taskDetail(String taskId) => '/tasks/$taskId'; // 11 업무 상세
   static String taskEdit(String taskId) => '/tasks/$taskId/edit'; // 10 업무 수정
   static String submission(String taskId) => '/tasks/$taskId/submission'; // 12 과제물

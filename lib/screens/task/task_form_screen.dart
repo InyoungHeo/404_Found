@@ -26,10 +26,13 @@ import '../../utils/error_message.dart';
 /// - 마감일, 리마인드 (D-3 · D-1 · 당일 중 선택 — 완료 전까지만)
 ///   지연 알림(마감 1~3일 지남)은 고르지 않아도 항상 간다 (Cloud Function)
 class TaskFormScreen extends StatefulWidget {
-  const TaskFormScreen({super.key, this.taskId});
+  const TaskFormScreen({super.key, this.taskId, this.initialTitle});
 
   /// 수정할 업무 id (새 업무면 null)
   final String? taskId;
+
+  /// 새 업무 화면에 미리 넣어 둘 업무명 (23 AI 도우미 "이 업무 만들기")
+  final String? initialTitle;
 
   @override
   State<TaskFormScreen> createState() => _TaskFormScreenState();
@@ -107,6 +110,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         _difficultyTouched = task.difficulty != null;
         _requiredRoles = task.requiredRoles;
       }
+    } else if (widget.initialTitle != null) {
+      _title.text = widget.initialTitle!;
     }
   }
 
@@ -629,7 +634,7 @@ class _RecommendationBox extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _headline(name, recommendation),
+                  assigneeHeadline(name, recommendation),
                   style: AppTextStyles.caption13Medium,
                 ),
                 if (recommendation.neededRoles.isNotEmpty) ...[
@@ -643,7 +648,7 @@ class _RecommendationBox extends StatelessWidget {
                 ],
                 const SizedBox(height: 4),
                 Text(
-                  '업무량은 맡은 업무의 난이도를 더한 값이에요 (쉬움 1 · 보통 2 · 어려움 3)',
+                  '업무량은 지금까지 맡은 업무(완료 포함)의 난이도 합이에요 (쉬움 1 · 보통 2 · 어려움 3)',
                   style: AppTextStyles.caption12.copyWith(
                     color: AppColors.textSecondary,
                   ),
@@ -745,28 +750,4 @@ class _CandidateRow extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 추천 첫 문장
-/// 이름 뒤에 "님"을 붙인다 (아래 후보 목록에는 붙이지 않는다)
-/// - 역할 맞음 + 가장 고르게: 박해림님이 선호 역할 "데이터 시각화"에 맞고, 맡으면 업무도 가장 고르게 나뉘어요.
-/// - 역할 맞음 + 비교적 고르게: 허인영님이 선호 역할 "프로그램 개발"에 맞고, 맡아도 업무가 비교적 고르게 나뉘어요.
-/// - 역할 맞음 + 몰림: 박해림님이 선호 역할 "데이터 시각화"에 맞아요. 다만 업무가 조금 몰릴 수 있어요. 2순위도 확인해 보세요.
-/// - 역할 맞는 사람 없음: 선호 역할이 맞는 사람이 없어서, 맡으면 업무가 가장 고르게 나뉘는 박해림님을 추천해요.
-String _headline(String name, AssigneeRecommendation r) {
-  final best = r.candidates.isEmpty ? null : r.candidates.first;
-  final roles = best?.matchedRoles ?? const <String>[];
-  final roleText = roles.map((x) => '"$x"').join(', ');
-  if (roles.isEmpty) {
-    return '선호 역할이 맞는 사람이 없어서, 맡으면 업무가 가장 고르게 나뉘는 $name님을 추천해요.';
-  }
-  final who = '$name님이';
-  final over = (best?.gap ?? r.minGap) - r.minGap;
-  if (over == 0) {
-    return '$who 선호 역할 $roleText에 맞고, 맡으면 업무도 가장 고르게 나뉘어요.';
-  }
-  if (over <= unevenGapMargin) {
-    return '$who 선호 역할 $roleText에 맞고, 맡아도 업무가 비교적 고르게 나뉘어요.';
-  }
-  return '$who 선호 역할 $roleText에 맞아요. 다만 업무가 조금 몰릴 수 있어요. 2순위도 확인해 보세요.';
 }
