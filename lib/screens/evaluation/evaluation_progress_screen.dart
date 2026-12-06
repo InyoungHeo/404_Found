@@ -119,6 +119,7 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
         criteriaVersion: criteriaVersion,
         taskDescription: task.description,
         taskName: task.title,
+        assignmentType: task.assignmentType,
       );
       if (!mounted) return;
       // 3) 결과를 Firestore에 저장 (id·시각은 Firestore가 정한다) → 팀원 화면에도 보인다
