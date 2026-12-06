@@ -7,7 +7,10 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
 import '../data/team_store.dart';
+import '../data/temp_store.dart';
 import '../models/models.dart';
+import '../router/app_router.dart';
+import '../router/routes.dart';
 
 /// 알림 연결
 /// - 휴대폰 푸시(FCM): 알림 권한을 묻고 토큰을 users/{uid}.fcmToken에 저장 → Cloud Function이 이 토큰으로 보낸다
@@ -39,6 +42,81 @@ class NotificationService {
         _inboxSubscription = null;
       }
     });
+
+    // 휴대폰 상단 푸시를 눌렀을 때 → 그 팀을 열고 업무 상세(11)로
+    // 1) 앱이 뒤에 켜져 있었을 때
+    FirebaseMessaging.onMessageOpenedApp.listen(_openFromPush);
+    // 2) 앱이 꺼져 있다가 푸시로 켜졌을 때: 로그인 전이라 바로 못 간다 → 기억해 두고 03 팀 목록에서 연다
+    try {
+      final initial = await _messaging.getInitialMessage();
+      if (initial != null) _rememberPush(initial);
+    } catch (e) {
+      debugPrint('푸시 확인 오류: $e');
+    }
+  }
+
+  // ───────────── 푸시를 눌러 업무로 가기 ─────────────
+
+  /// 아직 열지 못한 푸시 (팀 id, 업무 id)
+  static String? _pendingTeamId;
+  static String? _pendingTaskId;
+
+  /// 서버가 푸시에 넣어 보낸 teamId·taskId 꺼내기
+  static (String, String)? _ids(RemoteMessage message) {
+    final teamId = message.data['teamId'];
+    final taskId = message.data['taskId'];
+    if (teamId is! String || taskId is! String) return null;
+    return (teamId, taskId);
+  }
+
+  /// 앱이 뒤에 있다가 푸시로 열렸을 때: 바로 열어 보고, 안 되면 기억해 둔다
+  static void _openFromPush(RemoteMessage message) {
+    final ids = _ids(message);
+    if (ids == null) return;
+    if (_openTask(ids.$1, ids.$2)) return;
+    _pendingTeamId = ids.$1;
+    _pendingTaskId = ids.$2;
+  }
+
+  static void _rememberPush(RemoteMessage message) {
+    final ids = _ids(message);
+    if (ids == null) return;
+    _pendingTeamId = ids.$1;
+    _pendingTaskId = ids.$2;
+  }
+
+  /// 03 팀 목록 화면이 그려질 때 부른다 (로그인이 끝난 뒤).
+  /// 기억해 둔 푸시가 있으면 그 업무를 연다. 팀 목록이 아직 안 왔으면 도착할 때 연다.
+  static void openPendingPush() {
+    if (_pendingTeamId == null) return;
+    if (_tryPending()) return;
+    TempStore.myTeams.removeListener(_onTeamsChanged);
+    TempStore.myTeams.addListener(_onTeamsChanged);
+  }
+
+  static void _onTeamsChanged() {
+    if (_tryPending()) TempStore.myTeams.removeListener(_onTeamsChanged);
+  }
+
+  static bool _tryPending() {
+    final teamId = _pendingTeamId;
+    final taskId = _pendingTaskId;
+    if (teamId == null || taskId == null) return true; // 할 일 없음
+    if (!_openTask(teamId, taskId)) return false;
+    _pendingTeamId = null;
+    _pendingTaskId = null;
+    return true;
+  }
+
+  /// 그 팀을 열고 08 팀 홈 위에 11 업무 상세를 띄운다. (로그인 전이거나 내 팀이 아니면 false)
+  static bool _openTask(String teamId, String taskId) {
+    if (_auth.currentUser == null) return false;
+    final team = TempStore.teamById(teamId);
+    if (team == null) return false;
+    if (TeamStore.team.value.id != teamId) TeamStore.openTeam(team);
+    appRouter.go(Routes.home);
+    appRouter.push(Routes.taskDetail(taskId));
+    return true;
   }
 
   /// 로그인한 사용자의 알림 권한 및 FCM 토큰 설정

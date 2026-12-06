@@ -1001,6 +1001,7 @@ class TeamStore {
     body: n.body,
     link: n.link,
     teamId: n.teamId,
+    taskId: n.taskId,
     read: true,
     createdAt: n.createdAt,
   );

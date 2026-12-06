@@ -245,7 +245,8 @@ exports.sendDeadlineReminders = onSchedule(
                         type: target.type.startsWith("overdue") ? "overdue" : "deadline",
                         title: inbox.title,
                         body: inbox.body,
-                        link: null,
+                        // 26에서 누르면 그 업무 상세(11)로 간다
+                        link: `/tasks/${taskDoc.id}`,
                         read: false,
                         teamId: teamRef.id,
                         taskId: taskDoc.id,

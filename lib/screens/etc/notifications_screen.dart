@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/team_store.dart';
 import '../../data/temp_store.dart';
 import '../../models/models.dart';
+import '../../router/routes.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -91,7 +92,9 @@ class _NotificationTile extends StatelessWidget {
 
   void _open(BuildContext context) {
     TeamStore.markRead(notification.id);
-    final link = notification.link;
+    // link가 없는 옛 마감 알림도 taskId가 있으면 그 업무 상세(11)로 간다
+    final taskId = notification.taskId;
+    final link = notification.link ?? (taskId != null ? Routes.taskDetail(taskId) : null);
     if (link == null) return;
     // 다른 팀 알림이면 그 팀을 먼저 연다 (그래야 업무를 찾을 수 있다)
     final teamId = notification.teamId;
