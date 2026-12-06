@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/team_store.dart';
 import '../../data/temp_store.dart';
+import '../../logic/schedule_logic.dart';
 import '../../logic/task_logic.dart';
 import '../../models/models.dart';
 import '../../router/routes.dart';
@@ -61,9 +62,10 @@ class TeamHomeScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 _WeekCard(today: today),
                 const SizedBox(height: AppSpacing.section),
-                _BoardSection(posts: TeamStore.posts.value),
-                const SizedBox(height: AppSpacing.section),
+                // 담당 업무 · 팀 게시판은 각각 하나의 블록(카드)으로
                 _MyTasksSection(tasks: tasks, today: today),
+                const SizedBox(height: AppSpacing.gap),
+                _BoardSection(posts: TeamStore.posts.value),
                 if (suggestion != null) ...[
                   const SizedBox(height: 20),
                   AiSuggestionCard(
@@ -267,30 +269,40 @@ class _ProgressCard extends StatelessWidget {
   }
 }
 
-/// 이번 주 카드: 남색 머리 줄 + 월~일 7칸 + 범례 + 이번 주 팀 일정
-class _WeekCard extends StatelessWidget {
+/// 이번 주 카드 (08 · 08-1): 남색 머리 줄 + 월~일 7칸 + 범례 + 고른 날짜의 일정
+/// - 날짜를 누르면 그 날이 선택되고, 아래에 그날의 "내 일정 + 팀 일정"이 보인다 (처음엔 오늘)
+/// - 남색 머리 줄을 누르면 20 일정 탭이 고른 날짜로 열린다
+class _WeekCard extends StatefulWidget {
   const _WeekCard({required this.today});
 
   final DateTime today;
 
   @override
+  State<_WeekCard> createState() => _WeekCardState();
+}
+
+class _WeekCardState extends State<_WeekCard> {
+  /// 고른 날짜 (처음엔 오늘)
+  late DateTime _selected = dateOnly(widget.today);
+
+  /// 아래 목록에 보여 줄 최대 줄 수 (넘으면 "+N개 더")
+  static const _maxRows = 3;
+
+  @override
   Widget build(BuildContext context) {
+    final today = widget.today;
     final events = TeamStore.events.value;
     final members = TeamStore.members.value;
     final memberOrder = members.map((m) => m.uid).toList();
     final days = weekOf(today);
+    final me = TeamStore.myUid;
 
-    // 이번 주 팀 일정 (오늘 이후 것만, 시간 순)
-    final teamEvents =
-        events
-            .where(
-              (e) =>
-                  e.isTeamEvent &&
-                  !e.startAt.isBefore(dateOnly(today)) &&
-                  e.startAt.isBefore(days.last.add(const Duration(days: 1))),
-            )
-            .toList()
-          ..sort((a, b) => a.startAt.compareTo(b.startAt));
+    // 고른 날짜의 일정: 팀 일정 + 내 일정만 (다른 팀원 개인 일정은 위 점으로만 보인다)
+    // 20 달력과 같은 계산(eventsOn)을 써서 매주 반복 일정도 그 날짜로 펼쳐진다
+    final dayEvents = eventsOn(events, _selected)
+        .where((e) => e.isTeamEvent || e.ownerId == me)
+        .toList();
+    final more = dayEvents.length - _maxRows;
 
     return Container(
       decoration: BoxDecoration(
@@ -303,27 +315,37 @@ class _WeekCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 남색 머리 줄
-          Container(
+          // 남색 머리 줄 (누르면 20 일정 탭, 고른 날짜로)
+          Material(
             color: AppColors.primary,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '이번 주',
-                    style: AppTextStyles.body14Medium.copyWith(
-                      color: AppColors.textOnPrimary,
+            child: InkWell(
+              onTap: () => context.go(Routes.scheduleOn(_selected)),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '이번 주',
+                        style: AppTextStyles.body14Medium.copyWith(
+                          color: AppColors.textOnPrimary,
+                        ),
+                      ),
                     ),
-                  ),
+                    Text(
+                      formatRange(days.first, days.last),
+                      style: AppTextStyles.caption12.copyWith(
+                        color: AppColors.textOnPrimarySub,
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: AppColors.textOnPrimarySub,
+                    ),
+                  ],
                 ),
-                Text(
-                  formatRange(days.first, days.last),
-                  style: AppTextStyles.caption12.copyWith(
-                    color: AppColors.textOnPrimarySub,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
           Padding(
@@ -339,6 +361,8 @@ class _WeekCard extends StatelessWidget {
                         child: _DayCell(
                           day: day,
                           isToday: isSameDay(day, today),
+                          isSelected: isSameDay(day, _selected),
+                          onTap: () => setState(() => _selected = dateOnly(day)),
                           hasTeamEvent: hasTeamEventOn(events, day),
                           dotColors: [
                             for (final uid in memberDotsOn(
@@ -366,13 +390,44 @@ class _WeekCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (teamEvents.isNotEmpty) ...[
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-                    child: Divider(height: 1, color: AppColors.border),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                  child: Divider(height: 1, color: AppColors.border),
+                ),
+                // 고른 날짜 제목 (예: 10월 22일 (목))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+                  child: Text(
+                    '${_selected.month}월 ${_selected.day}일 (${weekdayKo(_selected)})',
+                    style: AppTextStyles.body14Medium,
                   ),
-                  for (final e in teamEvents)
-                    _TeamEventRow(event: e, today: today),
+                ),
+                if (dayEvents.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    child: Text(
+                      '이 날은 일정이 없어요',
+                      style: AppTextStyles.caption13Medium.copyWith(
+                        color: AppColors.textTertiary,
+                      ),
+                    ),
+                  )
+                else ...[
+                  for (final e in dayEvents.take(_maxRows))
+                    e.isTeamEvent
+                        ? _TeamEventRow(event: e, today: today)
+                        : _MyEventRow(event: e),
+                  if (more > 0)
+                    // 다 못 보여 준 일정은 20 달력에서
+                    TextButton(
+                      onPressed: () => context.go(Routes.scheduleOn(_selected)),
+                      child: Text(
+                        '+$more개 더',
+                        style: AppTextStyles.caption13Medium.copyWith(
+                          color: AppColors.secondary,
+                        ),
+                      ),
+                    ),
                 ],
               ],
             ),
@@ -392,12 +447,18 @@ class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.day,
     required this.isToday,
+    required this.isSelected,
+    required this.onTap,
     required this.hasTeamEvent,
     required this.dotColors,
   });
 
   final DateTime day;
   final bool isToday;
+
+  /// 고른 날짜 → 남색 동그라미 (오늘은 위에 "오늘" 글자로 구분)
+  final bool isSelected;
+  final VoidCallback onTap;
 
   /// 팀 일정이 있는 날 → 칸 전체 연한 빨강 + 빨간 숫자
   final bool hasTeamEvent;
@@ -407,10 +468,13 @@ class _DayCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dayColor = isToday
+    final dayColor = isSelected
         ? AppColors.textOnPrimary
         : (hasTeamEvent ? AppColors.alert : AppColors.textPrimary);
-    return Container(
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
       padding: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
@@ -426,12 +490,12 @@ class _DayCell extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          // 오늘은 남색 동그라미
+          // 고른 날짜는 남색 동그라미
           Container(
             width: 34,
             height: 34,
             alignment: Alignment.center,
-            decoration: isToday
+            decoration: isSelected
                 ? const BoxDecoration(
                     color: AppColors.primary,
                     shape: BoxShape.circle,
@@ -459,6 +523,7 @@ class _DayCell extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -501,6 +566,55 @@ class _Legend extends StatelessWidget {
           style: AppTextStyles.micro11.copyWith(color: AppColors.textSecondary),
         ),
       ],
+    );
+  }
+}
+
+/// 내 일정 한 줄: 남색 세로줄 / 제목 / "15:00 – 17:00 · 내 일정" (누르면 21 일정 상세)
+class _MyEventRow extends StatelessWidget {
+  const _MyEventRow({required this.event});
+
+  final Event event;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () => context.push(Routes.eventDetail(event.id)),
+      borderRadius: BorderRadius.circular(AppRadius.small),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: Row(
+          children: [
+            Container(
+              width: 3,
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    event.title,
+                    style: AppTextStyles.body14Medium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    '${formatEventTime(event)} · 내 일정',
+                    style: AppTextStyles.caption12.copyWith(
+                      color: AppColors.textTertiary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -567,60 +681,97 @@ class _TeamEventRow extends StatelessWidget {
   }
 }
 
-/// 팀 게시판 N / 전체 보기 + 최근 글 3개 (피그마 "7. 팀 게시판" 08)
-class _BoardSection extends StatelessWidget {
-  const _BoardSection({required this.posts});
+/// 홈 블록: 흰 카드 안에 "제목 N · 전체 보기 ›" 머리줄 + 줄 목록(줄 사이 구분선)
+/// 담당 업무 · 팀 게시판이 같은 모양을 쓴다.
+class _HomeBlock extends StatelessWidget {
+  const _HomeBlock({
+    required this.title,
+    required this.count,
+    required this.onMore,
+    required this.rows,
+    required this.emptyText,
+  });
 
-  /// 팀 게시글 (최신 글이 앞)
-  final List<Post> posts;
+  final String title;
+  final int count;
+
+  /// "전체 보기 ›"를 눌렀을 때
+  final VoidCallback onMore;
+
+  /// 블록 안 줄들 (비어 있으면 emptyText를 보여 준다)
+  final List<Widget> rows;
+  final String emptyText;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text('팀 게시판', style: AppTextStyles.heading16),
-            const SizedBox(width: 8),
-            AppBadge('${posts.length}'),
-            const Spacer(),
-            TextButton(
-              // 홈 탭 안의 27 팀 게시판으로 (하단 탭 유지)
-              onPressed: () => context.go(Routes.board),
-              child: Text(
-                '전체 보기',
-                style: AppTextStyles.caption13Medium.copyWith(
-                  color: AppColors.secondary,
+    return AppCard(
+      shadow: false,
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 머리줄: 제목 + 개수 / 전체 보기 ›
+          Row(
+            children: [
+              Expanded(child: Text('$title $count', style: AppTextStyles.heading16)),
+              TextButton(
+                onPressed: onMore,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  foregroundColor: AppColors.textSecondary,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '전체 보기',
+                      style: AppTextStyles.caption13Medium.copyWith(color: AppColors.textSecondary),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textSecondary),
+                  ],
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (posts.isEmpty)
-          AppCard(
-            shadow: false,
-            onTap: () => context.go(Routes.board),
-            child: Text(
-              '아직 글이 없어요. 이슈나 공지를 올려 보세요',
-              style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
-            ),
-          )
-        else
-          for (final post in posts.take(3)) ...[
-            PostRow(
-              post: post,
-              onTap: () => context.push(Routes.postDetail(post.id)),
-            ),
-            const SizedBox(height: 10),
-          ],
-      ],
+            ],
+          ),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 4, 8, 12),
+              child: Text(
+                emptyText,
+                style: AppTextStyles.body14.copyWith(color: AppColors.textSecondary),
+              ),
+            )
+          else
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) const Divider(height: 1, color: AppColors.border),
+              rows[i],
+            ],
+        ],
+      ),
     );
   }
 }
 
-/// 담당 업무 N / 전체 보기 + 내 남은 업무 2개
+/// 홈 블록 안 한 줄 (누르면 상세로)
+class _BlockRow extends StatelessWidget {
+  const _BlockRow({required this.onTap, required this.children});
+
+  final VoidCallback onTap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(0, 12, 8, 12),
+        child: Row(children: children),
+      ),
+    );
+  }
+}
+
+/// 담당 업무 N / 전체 보기 + 내 남은 업무 2개 (업무 이름 + 마감 배지)
 class _MyTasksSection extends StatelessWidget {
   const _MyTasksSection({required this.tasks, required this.today});
 
@@ -630,42 +781,83 @@ class _MyTasksSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mine = remainingTasksOf(tasks, TeamStore.myUid);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text('담당 업무', style: AppTextStyles.heading16),
-            const SizedBox(width: 8),
-            AppBadge('${mine.length}'),
-            const Spacer(),
-            TextButton(
-              // 하단 탭의 "업무" 탭으로 옮긴다.
-              onPressed: () => context.go(Routes.tasks),
-              child: Text(
-                '전체 보기',
-                style: AppTextStyles.caption13Medium.copyWith(
-                  color: AppColors.secondary,
+    return _HomeBlock(
+      title: '담당 업무',
+      count: mine.length,
+      // 하단 탭의 "업무" 탭으로 옮긴다.
+      onMore: () => context.go(Routes.tasks),
+      emptyText: '남은 담당 업무가 없어요',
+      rows: [
+        for (final task in mine.take(2))
+          _BlockRow(
+            onTap: () => context.push(Routes.taskDetail(task.id)),
+            children: [
+              Expanded(
+                child: Text(
+                  task.title,
+                  style: AppTextStyles.body14,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (mine.isEmpty)
-          const AppNotice('남은 담당 업무가 없어요')
-        else
-          for (final task in mine.take(2)) ...[
-            TaskRow(
-              title: task.title,
-              subtitle: '',
-              dueLabel: taskDueLabel(task, today),
-              done: task.isDone,
-              onToggle: () => TeamStore.toggleDone(task.id),
-              onTap: () => context.push(Routes.taskDetail(task.id)),
-            ),
-            const SizedBox(height: AppSpacing.gap),
-          ],
+              const SizedBox(width: 8),
+              // 오늘 마감이거나 지난 업무는 빨간 배지
+              AppBadge(
+                taskDueLabel(task, today),
+                tone: DateTime(task.dueAt.year, task.dueAt.month, task.dueAt.day).isAfter(today)
+                    ? AppBadgeTone.soft
+                    : AppBadgeTone.alert,
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// 팀 게시판 N / 전체 보기 + 최근 글 3개 (말머리 + 제목 + 이슈 상태)
+class _BoardSection extends StatelessWidget {
+  const _BoardSection({required this.posts});
+
+  /// 팀 게시글 (최신 글이 앞)
+  final List<Post> posts;
+
+  @override
+  Widget build(BuildContext context) {
+    return _HomeBlock(
+      title: '팀 게시판',
+      count: posts.length,
+      // 홈 탭 안의 27 팀 게시판으로 (하단 탭 유지)
+      onMore: () => context.go(Routes.board),
+      emptyText: '아직 글이 없어요. 이슈나 공지를 올려 보세요',
+      rows: [
+        for (final post in posts.take(3))
+          _BlockRow(
+            onTap: () => context.push(Routes.postDetail(post.id)),
+            children: [
+              // 홈에서는 공지를 연한 배지로 (이슈만 빨강이 눈에 띄게)
+              AppBadge(
+                postCategoryLabel(post.category),
+                tone: post.isIssue ? AppBadgeTone.alert : AppBadgeTone.soft,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  post.title,
+                  style: AppTextStyles.body14,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (post.isIssue) ...[
+                const SizedBox(width: 8),
+                Text(
+                  issueStatusLabel(post.status),
+                  style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+                ),
+              ],
+            ],
+          ),
       ],
     );
   }

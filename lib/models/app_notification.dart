@@ -30,6 +30,7 @@ class AppNotification {
     this.body = '',
     this.link,
     this.teamId,
+    this.taskId,
     this.read = false,
     this.createdAt,
   });
@@ -49,6 +50,9 @@ class AppNotification {
   /// 어느 팀 알림인지 (담당자·마감 변경 알림). 다른 팀을 보고 있을 때 눌러도 그 팀을 열고 이동한다.
   final String? teamId;
 
+  /// 어느 업무 알림인지 (마감·지연 알림은 서버가 저장). link가 없는 옛 알림도 이걸로 업무 상세를 연다.
+  final String? taskId;
+
   /// 읽었는지
   final bool read;
 
@@ -62,6 +66,7 @@ class AppNotification {
       body: map['body'] as String? ?? '',
       link: map['link'] as String?,
       teamId: map['teamId'] as String?,
+      taskId: map['taskId'] as String?,
       read: map['read'] as bool? ?? false,
       createdAt: readDate(map['createdAt']),
     );
@@ -73,6 +78,7 @@ class AppNotification {
         'body': body,
         'link': link,
         'teamId': teamId,
+        'taskId': taskId,
         'read': read,
         'createdAt': createdAt,
       };

@@ -140,7 +140,21 @@ class _TaskListScreenState extends State<TaskListScreen> {
                     AppSpacing.screenH,
                     0,
                   ),
-                  child: Text('업무', style: AppTextStyles.title22),
+                  // 뒤로가기(← 08 팀 홈) + 제목. 업무 탭은 처음 화면이라 화살표가 없어서 추가함
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: () => context.go(Routes.home),
+                        icon: const Icon(Icons.chevron_left_rounded, size: 28), // 다른 화면 뒤로가기와 같은 모양
+                        tooltip: '팀 홈으로',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      ),
+                      const SizedBox(width: 4),
+                      Text('업무', style: AppTextStyles.title22),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Padding(

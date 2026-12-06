@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/team_store.dart';
+import '../../services/notification_service.dart';
 import '../../services/team_service.dart';
 import '../../data/temp_store.dart';
 import '../../models/models.dart';
@@ -24,6 +25,8 @@ class TeamListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 꺼진 앱을 푸시로 켰다면, 로그인 후 여기(03)에 왔을 때 그 업무를 연다
+    WidgetsBinding.instance.addPostFrameCallback((_) => NotificationService.openPendingPush());
     // 팀 목록이나 이름이 바뀌면 화면을 다시 그린다.
     return ValueListenableBuilder<List<Team>>(
       valueListenable: TempStore.myTeams,
