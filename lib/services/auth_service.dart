@@ -170,6 +170,26 @@ class AuthService {
     TempStore.myPeriods.value = readPeriods(user.uid, data['periods']);
     TempStore.showEventDetails.value =
         data['scheduleIsPublic'] as bool? ?? false;
+    // 25 "마감 리마인드" 설정 (저장한 적 없으면 켜짐)
+    TempStore.remindDeadline.value = profile.remindDeadline;
+  }
+
+  /// 25 "마감 리마인드" 켜기·끄기 → users/{uid}.remindDeadline에 저장
+  /// 매일 9시 알림 함수(sendDeadlineReminders)가 이 값이 false인 사람에게는 마감 알림을 보내지 않는다.
+  /// 화면이 바로 바뀌도록 먼저 앱 메모리를 바꾸고, 저장에 실패하면 원래 값으로 되돌린다.
+  static Future<void> setRemindDeadline(bool on) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    final before = TempStore.remindDeadline.value;
+    TempStore.remindDeadline.value = on;
+    try {
+      await _firestore.collection('users').doc(user.uid).set({
+        'remindDeadline': on,
+      }, SetOptions(merge: true));
+    } catch (e) {
+      TempStore.remindDeadline.value = before;
+      rethrow;
+    }
   }
 
   /// 로그아웃 (25 마이페이지)
