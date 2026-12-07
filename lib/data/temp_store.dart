@@ -26,7 +26,7 @@ class TempStore {
   /// 일정 내용 공개 (끄면 팀원에게 "내용 비공개")
   static final ValueNotifier<bool> showEventDetails = ValueNotifier(false);
 
-  /// 마감 리마인드 받기 (D-3 · D-1 · 당일 · 지연)
+  /// 마감 리마인드 받기 (D-3 · D-1 · 당일, 지연 알림은 항상 감)
   static final ValueNotifier<bool> remindDeadline = ValueNotifier(true);
 
   /// 팀 변경 · 피드백 알림 받기

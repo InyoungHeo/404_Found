@@ -448,7 +448,7 @@ class _SettingsCard extends StatelessWidget {
               TeamStore.setMyEventsPublic),
           const Divider(height: 1, color: AppColors.border),
           // 서버(users/{uid}.remindDeadline)에 저장 → 끄면 매일 9시 D-3·D-1·당일 알림이 안 온다 (지연 알림은 항상 감)
-          row('마감 리마인드', 'D-3 · D-1 · 당일 · 지연', TempStore.remindDeadline.value, (v) async {
+          row('마감 리마인드', 'D-3 · D-1 · 당일', TempStore.remindDeadline.value, (v) async {
             try {
               await AuthService.setRemindDeadline(v);
             } catch (e) {
