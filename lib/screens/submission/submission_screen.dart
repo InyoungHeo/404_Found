@@ -74,6 +74,12 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
         type: FileType.custom,
         allowedExtensions: const ['pdf'],
       );
+      // 큰 파일은 읽기 전에 크기부터 막는다 (50MB처럼 큰 파일은 읽다가 실패해서 크기 안내가 안 나왔음)
+      if (file != null && file.size > GeminiService.maxPdfBytes) {
+        final mb = (file.size / 1024 / 1024).toStringAsFixed(1);
+        _snack('PDF가 너무 커요 ($mb MB). 14MB 이하로 올려 주세요.');
+        return;
+      }
       if (file != null) bytes = await file.readAsBytes(); // 파일 내용 (AI 평가에 보냄)
     } catch (_) {
       _snack('파일을 열지 못했어요. 다시 골라 주세요.');
