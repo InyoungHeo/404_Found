@@ -455,6 +455,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               hint: '요구사항과 교수님 강조사항을 적어 주세요\n예: 10쪽 이내, 시각화 3개 이상',
               controller: _description,
               maxLines: 3,
+              // AI 평가가 받는 최대 글자 수와 같게 (넘으면 평가가 거부되므로 입력할 때 막음)
+              maxLength: GeminiService.maxDescriptionLength,
             ),
             const SizedBox(height: 8),
             const _EvaluationNote(),

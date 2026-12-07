@@ -25,6 +25,7 @@ class AppInput extends StatelessWidget {
     this.errorText,
     this.readOnly = false,
     this.onTap,
+    this.maxLength,
   });
 
   /// 입력칸 위 작은 제목 (없으면 null)
@@ -57,6 +58,9 @@ class AppInput extends StatelessWidget {
   final bool readOnly;
   final VoidCallback? onTap;
 
+  /// 최대 글자 수 (있으면 더 못 쓰게 막고, 오른쪽 아래에 "0 / 1000"처럼 글자 수를 보여 줌)
+  final int? maxLength;
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -75,6 +79,16 @@ class AppInput extends StatelessWidget {
           onChanged: onChanged,
           readOnly: readOnly,
           onTap: onTap,
+          maxLength: maxLength,
+          // 글자 수 표시 모양 (피그마 10 새 업무 "0 / 1000")
+          buildCounter: maxLength == null
+              ? null
+              : (BuildContext context,
+                      {required int currentLength, required bool isFocused, required int? maxLength}) =>
+                  Text(
+                    '$currentLength / $maxLength',
+                    style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
+                  ),
           style: AppTextStyles.body15,
           decoration: InputDecoration(
             hintText: hint,
