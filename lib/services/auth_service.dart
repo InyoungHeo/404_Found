@@ -174,6 +174,8 @@ class AuthService {
     TempStore.remindDeadline.value = profile.remindDeadline;
     // 25 "팀 변경 · 피드백 알림" 설정 (저장한 적 없으면 켜짐)
     TempStore.notifyTeamChanges.value = profile.notifyTeamChanges;
+    // 알림 목록을 설정보다 먼저 받아 왔을 수 있어서, 불러온 설정으로 한 번 더 거른다
+    NotificationService.refreshInbox();
   }
 
   /// 25 "마감 리마인드" 켜기·끄기 → users/{uid}.remindDeadline에 저장
