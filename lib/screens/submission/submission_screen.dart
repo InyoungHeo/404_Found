@@ -74,6 +74,12 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
         type: FileType.custom,
         allowedExtensions: const ['pdf'],
       );
+      // 큰 파일은 읽기 전에 크기부터 막는다 (50MB처럼 큰 파일은 읽다가 실패해서 크기 안내가 안 나왔음)
+      if (file != null && file.size > GeminiService.maxPdfBytes) {
+        final mb = (file.size / 1024 / 1024).toStringAsFixed(1);
+        _snack('PDF가 너무 커요 ($mb MB). 14MB 이하로 올려 주세요.');
+        return;
+      }
       if (file != null) bytes = await file.readAsBytes(); // 파일 내용 (AI 평가에 보냄)
     } catch (_) {
       _snack('파일을 열지 못했어요. 다시 골라 주세요.');
@@ -574,7 +580,7 @@ class _BeforeUpload extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text('아직 올린 과제물이 없어요', style: AppTextStyles.heading16),
                 const SizedBox(height: 6),
-                Text('PDF 최대 20MB', style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary)),
+                Text('PDF 최대 14MB', style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary)),
                 const SizedBox(height: 20),
                 AppButton(
                   label: '과제물 올리기',
