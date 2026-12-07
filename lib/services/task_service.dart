@@ -56,6 +56,7 @@ class TaskService {
       'reminders': task.reminders.map((r) => r.name).toList(),
       'difficulty': task.difficulty,
       'requiredRoles': task.requiredRoles,
+      'assignmentType': task.assignmentType,
     });
   }
 

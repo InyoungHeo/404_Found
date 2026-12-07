@@ -491,6 +491,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         '담당 ${TeamStore.memberName(t.assigneeId)}${t.assigneeId == me ? '(나)' : ''}',
         '마감 ${day(t.dueAt)}',
         state,
+        if (t.assignmentType.isNotEmpty) '과제 유형 ${t.assignmentType}',
         if (t.difficulty != null) '난이도 ${const {1: '쉬움', 2: '보통', 3: '어려움'}[t.difficulty]}',
         if (t.requiredRoles.isNotEmpty) '필요 역할 ${t.requiredRoles.join(', ')}',
         subs.isEmpty ? '과제물 없음' : '과제물 v${subs.last.version}',

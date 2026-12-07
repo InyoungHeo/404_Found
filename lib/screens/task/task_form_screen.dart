@@ -83,6 +83,18 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   /// 업무명 입력 오류 문구
   String? _titleError;
 
+  /// 과제 유형 (필수): assignmentTypes 중 하나 또는 assignmentTypeOther("기타")
+  String? _typeChoice;
+
+  /// "기타"를 골랐을 때 직접 쓴 과제 유형
+  final _typeOther = TextEditingController();
+
+  /// 과제 유형 오류 문구 (안 고르고 저장했을 때)
+  String? _typeError;
+
+  /// "기타" 직접 입력칸 오류 문구
+  String? _typeOtherError;
+
   /// 저장 중 여부
   bool _isSaving = false;
 
@@ -109,6 +121,14 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         _difficulty = task.difficulty;
         _difficultyTouched = task.difficulty != null;
         _requiredRoles = task.requiredRoles;
+        // 과제 유형: 목록에 있으면 그대로, 없으면 "기타" + 직접 입력 (예전 업무는 비어 있어서 다시 골라야 저장된다)
+        final type = task.assignmentType;
+        if (assignmentTypes.contains(type)) {
+          _typeChoice = type;
+        } else if (type.isNotEmpty) {
+          _typeChoice = assignmentTypeOther;
+          _typeOther.text = type;
+        }
       }
     } else if (widget.initialTitle != null) {
       _title.text = widget.initialTitle!;
@@ -119,6 +139,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   void dispose() {
     _title.dispose();
     _description.dispose();
+    _typeOther.dispose();
     _dueText.dispose();
     super.dispose();
   }
@@ -251,11 +272,25 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
 
     final title = _title.text.trim();
 
+    final typeOther = _typeOther.text.trim();
+
     setState(() {
       _titleError = title.isEmpty ? '업무명을 입력해 주세요' : null;
+      _typeError = _typeChoice == null ? '과제 유형을 골라야 저장할 수 있어요' : null;
+      // "기타"는 직접 쓴 이름이 AI 평가에 그대로 들어가서, 비었거나 너무 길면 막는다
+      _typeOtherError = _typeChoice != assignmentTypeOther
+          ? null
+          : typeOther.isEmpty
+          ? '과제 유형을 적어 주세요'
+          : typeOther.length > 30
+          ? '과제 유형은 30자 이내로 적어 주세요'
+          : null;
     });
 
-    if (_titleError != null) return;
+    if (_titleError != null || _typeError != null || _typeOtherError != null) return;
+
+    // 저장할 과제 유형: "기타"면 직접 쓴 이름
+    final assignmentType = _typeChoice == assignmentTypeOther ? typeOther : _typeChoice!;
 
     if (_assigneeId == null) {
       _snack('담당자를 골라 주세요');
@@ -288,6 +323,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           reminders: reminders,
           difficulty: _difficulty,
           requiredRoles: _requiredRoles,
+          assignmentType: assignmentType,
           createdBy: TeamStore.myUid,
           // 만든 시각: 실제 지금 시각 (Firestore 저장 때는 서버 시각으로 다시 적힌다)
           createdAt: DateTime.now(),
@@ -306,6 +342,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           // 난이도 선택을 취소했으면 저장된 난이도도 지운다
           clearDifficulty: _difficulty == null,
           requiredRoles: _requiredRoles,
+          assignmentType: assignmentType,
         );
 
         await TeamStore.updateTask(updatedTask);
@@ -368,12 +405,59 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               },
             ),
             const SizedBox(height: 20),
+
+            // ── 과제 유형 (필수, 게시판 "어떤 업무?"와 같은 선택 칸) ──
+            Text.rich(
+              const TextSpan(
+                children: [
+                  TextSpan(text: '과제 유형 '),
+                  TextSpan(text: '*', style: TextStyle(color: AppColors.alert)),
+                ],
+              ),
+              style: label,
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: _typeChoice,
+              isExpanded: true,
+              hint: const Text('과제 유형을 골라 주세요'),
+              decoration: InputDecoration(errorText: _typeError),
+              items: [
+                for (final t in assignmentTypes)
+                  DropdownMenuItem<String>(value: t, child: Text(t)),
+                const DropdownMenuItem<String>(
+                  value: assignmentTypeOther,
+                  child: Text('기타 (직접 입력)'),
+                ),
+              ],
+              onChanged: (v) => setState(() {
+                _typeChoice = v;
+                _typeError = null;
+                _typeOtherError = null;
+              }),
+            ),
+            if (_typeChoice == assignmentTypeOther) ...[
+              const SizedBox(height: 8),
+              AppInput(
+                hint: '예: 포트폴리오, 코드 리뷰 보고서',
+                controller: _typeOther,
+                errorText: _typeOtherError,
+                onChanged: (_) {
+                  if (_typeOtherError != null) {
+                    setState(() => _typeOtherError = null);
+                  }
+                },
+              ),
+            ],
+            const SizedBox(height: 20),
             AppInput(
-              label: '설명 · 요구사항',
-              hint: '과제 형식과 요구사항을 적어 주세요\n예: 데이터 분석 보고서, 10쪽 이내, 시각화 3개 이상\nAI 평가 기준이 돼요 · 교수님 강조사항도 꼭 적어 주세요',
+              label: '설명 · 요구사항 (교수님 강조사항 포함)',
+              hint: '요구사항과 교수님 강조사항을 적어 주세요\n예: 10쪽 이내, 시각화 3개 이상',
               controller: _description,
               maxLines: 3,
             ),
+            const SizedBox(height: 8),
+            const _EvaluationNote(),
             const SizedBox(height: 20),
 
             // ── 난이도 (AI 제안 → 사람이 확정) ──
@@ -609,6 +693,45 @@ class _MemberCard extends StatelessWidget {
 }
 
 /// AI 추천 이유 박스
+/// 설명 칸 아래 안내: 과제 유형과 설명이 AI 평가 기준으로 쓰인다 (피그마 10 · 설명 칸 밖으로 뺀 안내)
+class _EvaluationNote extends StatelessWidget {
+  const _EvaluationNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.tint,
+        borderRadius: BorderRadius.circular(AppRadius.input),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AiMark(),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'AI 평가 때 과제 유형과 이 내용을 평가 기준으로 써요',
+                  style: AppTextStyles.caption13Medium,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '교수님 강조사항도 꼭 적어 주세요',
+                  style: AppTextStyles.caption12.copyWith(color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _RecommendationBox extends StatelessWidget {
   const _RecommendationBox({required this.recommendation});
 
