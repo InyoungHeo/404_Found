@@ -574,7 +574,9 @@ class _BeforeUpload extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text('아직 올린 과제물이 없어요', style: AppTextStyles.heading16),
                 const SizedBox(height: 6),
-                Text('PDF 최대 20MB', style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary)),
+                // 실제 제한(GeminiService.maxPdfBytes = 14MB)에서 바로 계산해서 문구와 제한이 어긋나지 않게
+                Text('PDF 최대 ${GeminiService.maxPdfBytes ~/ (1024 * 1024)}MB',
+                    style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary)),
                 const SizedBox(height: 20),
                 AppButton(
                   label: '과제물 올리기',

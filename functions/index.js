@@ -221,8 +221,9 @@ exports.sendDeadlineReminders = onSchedule(
 
                 const user = userSnapshot.data();
 
-                // 마감 알림 설정 확인
-                if (user.remindDeadline === false) {
+                // 마감 알림 설정 확인 (25 "마감 리마인드"는 D-3·D-1·당일에만 적용)
+                // 지연 알림(overdue1~3)은 이 설정을 꺼도 항상 보낸다
+                if (!isOverdue && user.remindDeadline === false) {
                     console.log("발송 제외: 사용자가 마감 알림을 꺼둠");
                     continue;
                 }
