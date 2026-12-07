@@ -172,6 +172,8 @@ class AuthService {
         data['scheduleIsPublic'] as bool? ?? false;
     // 25 "마감 리마인드" 설정 (저장한 적 없으면 켜짐)
     TempStore.remindDeadline.value = profile.remindDeadline;
+    // 25 "팀 변경 · 피드백 알림" 설정 (저장한 적 없으면 켜짐)
+    TempStore.notifyTeamChanges.value = profile.notifyTeamChanges;
   }
 
   /// 25 "마감 리마인드" 켜기·끄기 → users/{uid}.remindDeadline에 저장
@@ -188,6 +190,26 @@ class AuthService {
       }, SetOptions(merge: true));
     } catch (e) {
       TempStore.remindDeadline.value = before;
+      rethrow;
+    }
+  }
+
+  /// 25 "팀 변경 · 피드백 알림" 켜기·끄기 → users/{uid}.notifyTeamChanges에 저장
+  /// 끄면 팀원이 보낸 담당자·마감 변경 알림(change)을 26 알림 목록에서 숨긴다 (NotificationService).
+  /// 다시 로그인해도 설정이 유지되도록 Firestore에 저장한다. 실패하면 원래 값으로 되돌린다.
+  static Future<void> setNotifyTeamChanges(bool on) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    final before = TempStore.notifyTeamChanges.value;
+    TempStore.notifyTeamChanges.value = on;
+    NotificationService.refreshInbox();
+    try {
+      await _firestore.collection('users').doc(user.uid).set({
+        'notifyTeamChanges': on,
+      }, SetOptions(merge: true));
+    } catch (e) {
+      TempStore.notifyTeamChanges.value = before;
+      NotificationService.refreshInbox();
       rethrow;
     }
   }

@@ -40,6 +40,7 @@ class NotificationService {
         _tokenSubscription = null;
         _inboxSubscription?.cancel();
         _inboxSubscription = null;
+        _serverInbox = const []; // 다음 사람에게 이전 계정 알림이 남지 않게
       }
     });
 
@@ -169,6 +170,23 @@ class NotificationService {
     }, SetOptions(merge: true));
   }
 
+  /// 마지막으로 서버에서 받은 알림 목록 (25 설정을 바꾸면 이걸로 다시 거른다)
+  static List<AppNotification> _serverInbox = const [];
+
+  /// 서버 알림을 26 알림 목록에 다시 넣는다.
+  /// 25 "팀 변경 · 피드백 알림"을 껐으면 팀원이 보낸 변경 알림(change)은 숨긴다.
+  /// (Firestore에서 지우지는 않아서 다시 켜면 그대로 보인다)
+  static void refreshInbox() {
+    final fromServer = TempStore.notifyTeamChanges.value
+        ? _serverInbox
+        : _serverInbox.where((n) => n.type != NotificationType.change).toList();
+    // 앱 안에서 만든 알림('n-'으로 시작)은 그대로 두고, 서버 알림만 바꾼다
+    final local = TeamStore.notifications.value
+        .where((n) => n.id.startsWith('n-'))
+        .toList();
+    TeamStore.notifications.value = [...fromServer, ...local];
+  }
+
   /// users/{uid}/notifications 최신 50개를 실시간으로 받아 26 알림 목록에 넣는다
   static void _listenInbox(String uid) {
     _inboxSubscription?.cancel();
@@ -181,15 +199,11 @@ class NotificationService {
         .snapshots()
         .listen(
       (snapshot) {
-        final fromServer = [
+        _serverInbox = [
           for (final doc in snapshot.docs)
             AppNotification.fromMap(doc.id, doc.data()),
         ];
-        // 앱 안에서 만든 알림('n-'으로 시작)은 그대로 두고, 서버 알림만 바꾼다
-        final local = TeamStore.notifications.value
-            .where((n) => n.id.startsWith('n-'))
-            .toList();
-        TeamStore.notifications.value = [...fromServer, ...local];
+        refreshInbox();
       },
       onError: (Object e) {
         debugPrint('알림 목록 불러오기 오류: $e');

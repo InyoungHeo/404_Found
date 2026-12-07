@@ -447,7 +447,7 @@ class _SettingsCard extends StatelessWidget {
           row('일정 내용 공개', '끄면 팀원에게 "내용 비공개"로 보여요', TempStore.showEventDetails.value,
               TeamStore.setMyEventsPublic),
           const Divider(height: 1, color: AppColors.border),
-          // 서버(users/{uid}.remindDeadline)에 저장 → 끄면 매일 9시 마감·지연 알림이 안 온다
+          // 서버(users/{uid}.remindDeadline)에 저장 → 끄면 매일 9시 D-3·D-1·당일 알림이 안 온다 (지연 알림은 항상 감)
           row('마감 리마인드', 'D-3 · D-1 · 당일 · 지연', TempStore.remindDeadline.value, (v) async {
             try {
               await AuthService.setRemindDeadline(v);
@@ -457,8 +457,15 @@ class _SettingsCard extends StatelessWidget {
             }
           }),
           const Divider(height: 1, color: AppColors.border),
-          row('팀 변경 · 피드백 알림', '담당자·마감 변경, 수정 요청', TempStore.notifyTeamChanges.value,
-              (v) => TempStore.notifyTeamChanges.value = v),
+          // 서버(users/{uid}.notifyTeamChanges)에 저장 → 다시 로그인해도 유지, 끄면 팀원이 보낸 변경 알림을 숨김
+          row('팀 변경 · 피드백 알림', '담당자·마감 변경, 수정 요청', TempStore.notifyTeamChanges.value, (v) async {
+            try {
+              await AuthService.setNotifyTeamChanges(v);
+            } catch (e) {
+              debugPrint('팀 변경 알림 저장 오류: $e');
+              if (context.mounted) _snack(context, friendlyError('설정을 저장하지 못했어요.', e));
+            }
+          }),
         ],
       ),
     );
