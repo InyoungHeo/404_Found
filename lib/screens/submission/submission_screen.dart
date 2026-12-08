@@ -75,8 +75,10 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
         allowedExtensions: const ['pdf'],
       );
       // 큰 파일은 읽기 전에 크기부터 막는다 (50MB처럼 큰 파일은 읽다가 실패해서 크기 안내가 안 나왔음)
-      if (file != null && file.size > GeminiService.maxPdfBytes) {
-        final mb = (file.size / 1024 / 1024).toStringAsFixed(1);
+      // file_picker 12부터 size가 없어짐 → lengthSync()(고를 때 받은 크기), 없으면 length()(파일에서 확인)
+      final size = file == null ? null : (file.lengthSync() ?? await file.length());
+      if (size != null && size > GeminiService.maxPdfBytes) {
+        final mb = (size / 1024 / 1024).toStringAsFixed(1);
         _snack('PDF가 너무 커요 ($mb MB). 14MB 이하로 올려 주세요.');
         return;
       }
