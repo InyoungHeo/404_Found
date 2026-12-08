@@ -56,7 +56,7 @@
 ### 5. 보안 규칙
 - API 키, 비밀번호, 개인정보를 GitHub에 올리지 않는다.
   - 예외: Firebase 앱 설정 파일(`android/app/google-services.json`, `lib/firebase_options.dart`)은 앱 안에 들어가는 공개용 값이라 올린다. 데이터는 Firebase 콘솔의 보안 규칙으로 지킨다.
-- Firestore·Storage 보안 규칙은 Firebase 콘솔에만 있다. 바꾸면 PR 설명에 적는다.
+- Firestore·Storage 보안 규칙은 Firebase 콘솔에 적용되어 있고, 같은 내용을 `firestore.rules`·`storage.rules`에 사본으로 둔다. 규칙을 바꾸면 콘솔과 두 파일을 같이 고치고 PR 설명에 적는다.
 
 ---
 
@@ -279,4 +279,6 @@ firebase deploy --only functions
 | `pubspec.yaml` | 앱 이름·버전·사용하는 패키지 목록 |
 | `analysis_options.yaml` | `flutter analyze` 검사 규칙 |
 | `firebase.json` | Firebase 프로젝트·Functions 배포 설정 |
+| `firestore.rules` | Firestore 보안 규칙 사본: 팀원만 읽기·쓰기, 완료 체크는 담당자만, 삭제는 쓴 사람만 등 (콘솔 적용본과 같음, 배포에는 안 씀) |
+| `storage.rules` | Storage 보안 규칙 사본: 팀원만 읽기, PDF·14MB 이하·올린 사람 표시 필수, 삭제는 올린 사람만 |
 | `android/app/google-services.json` | 안드로이드 Firebase 연결 설정 (공개용 값) |

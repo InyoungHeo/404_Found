@@ -55,3 +55,6 @@ functions/.env*
 functions/.secret.local
 *-firebase-adminsdk-*.json
 service-account*.json
+serviceAccountKey.json
+test_data/accounts.json
+__pycache__/
