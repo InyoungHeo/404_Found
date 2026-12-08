@@ -1,0 +1,27 @@
+// Firebase Storage 보안 규칙 (Firebase 콘솔 → Storage → 규칙에 적용된 내용의 사본)
+// - 이 파일은 기록·확인용이에요. firebase.json에 연결하지 않아서 `firebase deploy`로 콘솔 규칙이 바뀌지 않아요.
+// - 규칙을 바꾸면 콘솔에서 고친 뒤 이 파일도 같이 고쳐 주세요.
+// - 2026-12-08 콘솔 기준
+
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // 팀원인지 확인 (Firestore teams/{teamId}의 memberIds에 내 uid가 있는지)
+    function isTeamMember(teamId) {
+      return request.auth != null &&
+        request.auth.uid in firestore.get(/databases/(default)/documents/teams/$(teamId)).data.memberIds;
+    }
+
+    // 과제물 PDF: 팀원만 읽기 / 올리기는 PDF·14MB 이하·내 이름 표시 필수 / 삭제는 올린 사람만
+    match /teams/{teamId}/tasks/{taskId}/{fileName} {
+      allow read: if isTeamMember(teamId);
+      allow create: if isTeamMember(teamId)
+        && request.resource.contentType == 'application/pdf'
+        && request.resource.size <= 14 * 1024 * 1024
+        && request.resource.metadata.uploadedBy == request.auth.uid;
+      allow delete: if isTeamMember(teamId)
+        && resource.metadata.uploadedBy == request.auth.uid;
+    }
+  }
+}
