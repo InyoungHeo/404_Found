@@ -18,7 +18,7 @@ import 'onboarding_widgets.dart';
 /// - 매주 반복 일정: 시간표 칸을 끌어서 칠한다 (WeeklyScheduleGrid)
 /// - 시험기간 · 특정 날짜: 기간을 골라 이름을 붙여 추가한다
 /// 팀원에게는 "내용 비공개" 일정으로 보인다.
-/// TODO(묶음 B): 칠한 칸·기간을 Firestore events(개인 일정)로 저장
+/// 칠한 칸·기간은 ScheduleService가 users/{uid}와 팀별 members 문서에 저장한다.
 class OnboardingScheduleScreen extends StatefulWidget {
   const OnboardingScheduleScreen({
     super.key,

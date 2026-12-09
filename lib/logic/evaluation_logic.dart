@@ -44,9 +44,9 @@ String criteriaKindLabel(CriteriaKind kind) => switch (kind) {
       CriteriaKind.custom => '직접',
     };
 
-/// ⚠️ 예시 평가 만들기 (Firebase 연결 전 임시).
+/// 예시 평가 만들기 (테스트·예시 데이터용).
 ///
-/// TODO(Firebase 연결 후): 이 함수는 지우고 Cloud Function + Gemini(V5 프롬프트) 결과를 쓴다.
+/// 실제 앱의 AI 평가는 GeminiService가 만든다. 이 함수는 test/evaluation_logic_test.dart에서 쓴다.
 ///
 /// 규칙: 이전 버전 평가가 있으면 그 점수에서 가장 낮은 항목을 2점 올리고,
 /// 없으면 모든 항목 7점으로 시작한다. 기준이 바뀌었으면 새 기준의 항목·비중을 따른다.

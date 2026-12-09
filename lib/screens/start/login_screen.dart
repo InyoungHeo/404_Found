@@ -46,7 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     // 이메일·비밀번호 로그인은 화면만 있다 (시연은 Google 로그인으로 하기로 정함).
     // 전에는 로그인 없이 03으로 넘어가서 팀 만들기 등이 실패했다 → 이동하지 않고 안내만 한다.
-    // TODO(이메일 로그인 연결 시): FirebaseAuth.signInWithEmailAndPassword
+    // 향후 개선: 이메일 로그인을 만들면 FirebaseAuth.signInWithEmailAndPassword로 연결
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('지금은 Google 로그인만 지원해요. 아래 "Google로 로그인하기"를 눌러 주세요.')),
     );
@@ -55,7 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void _comingSoon(String feature) {
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text('$feature은(는) Firebase 연결 후에 동작해요')));
+    ).showSnackBar(SnackBar(content: Text('지금은 Google 로그인만 지원해요. $feature은(는) Google 계정에서 할 수 있어요.')));
   }
 
   /// Google 로그인

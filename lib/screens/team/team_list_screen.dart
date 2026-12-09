@@ -18,8 +18,6 @@ import '../../widgets/widgets.dart';
 ///
 /// - 팀이 없으면: 초대 코드 카드 + 새 팀 만들기 카드 (03)
 /// - 팀이 있으면: 오늘 마감 요약 + 팀 카드 목록 + 초대 코드 칸 (03-1)
-///
-/// TODO(묶음 B): TempStore 대신 Firestore에서 "내가 속한 팀"을 불러오기
 class TeamListScreen extends StatelessWidget {
   const TeamListScreen({super.key});
 

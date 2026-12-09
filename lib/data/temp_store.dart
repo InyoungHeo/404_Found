@@ -52,8 +52,6 @@ class TempStore {
   /// ⚠️ Firestore에 저장된 원본(이름·선호 역할·팀·팀원 정보)은 지우지 않는다.
   /// 다시 로그인하면 Firestore에서 다시 불러온다. (AuthService.loadMyProfile, TeamService.start)
   /// 다른 계정으로 로그인했을 때 앞 사람의 역할·일정이 섞여 저장되지 않게 하려는 것이다.
-  /// 내 일정(07)·설정 스위치(25)는 아직 Firestore에 없어서 로그아웃하면 사라진다.
-  /// TODO(Firebase 연결 후): 내 일정·설정도 users/{uid}에 저장하고 로그인할 때 불러오기
   static void clear() {
     myName.value = '[이름]';
     myEmail.value = '';
