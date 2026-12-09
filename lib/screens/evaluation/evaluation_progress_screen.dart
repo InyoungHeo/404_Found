@@ -1,0 +1,412 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../data/team_store.dart';
+import '../../models/models.dart';
+import '../../router/routes.dart';
+import '../../services/gemini_service.dart';
+import '../../theme/app_colors.dart';
+import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
+import '../../widgets/widgets.dart';
+import '../../utils/error_message.dart';
+
+/// 14 AI 평가 중 (피그마 14).
+/// PDF를 가져와 GeminiService.evaluate로 평가하고, 결과를 저장한 뒤 15로 간다.
+/// 같은 과제물 버전 + 같은 기준이면 저장된 결과를 다시 쓴다.
+class EvaluationProgressScreen extends StatefulWidget {
+  const EvaluationProgressScreen({super.key, required this.taskId, this.version});
+
+  final String taskId;
+
+  /// 평가할 과제물 버전 (null이면 최신)
+  final int? version;
+
+  @override
+  State<EvaluationProgressScreen> createState() => _EvaluationProgressScreenState();
+}
+
+class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
+  /// 진행 단계: 0 파일 읽기 → 1 기준별 채점 → 2 근거 정리
+  int _step = 0;
+  Timer? _timer;
+
+  /// AI가 평가하는 중인지 (이때는 뒤로 갈 수 없다)
+  bool _running = false;
+
+  /// 실패했을 때 보여 줄 문장 (null이면 실패 아님)
+  String? _error;
+
+  /// 다시 시도할 의미가 있는 실패인지
+  bool _canRetry = true;
+
+  static const _steps = ['파일 읽기', '기준별 채점', '근거 정리'];
+
+  Submission? get _submission {
+    final list = TeamStore.submissionsOf(widget.taskId);
+    if (list.isEmpty) return null;
+    return list.firstWhere((s) => s.version == widget.version, orElse: () => list.last);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // 화면이 먼저 그려진 다음 평가를 시작한다
+    WidgetsBinding.instance.addPostFrameCallback((_) => _evaluate());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  /// AI 평가 시작 (처음 + "다시 시도")
+  Future<void> _evaluate() async {
+    final submission = _submission;
+    final task = TeamStore.taskById(widget.taskId);
+    if (submission == null || task == null) {
+      _fail('평가할 과제물을 찾지 못했어요.', canRetry: false);
+      return;
+    }
+
+    // 이미 평가한 파일이면 AI를 다시 부르지 않는다
+    final criteriaVersion = TeamStore.criteria.value.version;
+    final existing = TeamStore.evaluationFor(widget.taskId, submission.version);
+    if (existing != null && existing.criteriaVersion == criteriaVersion) {
+      _goToResult(submission.version);
+      return;
+    }
+
+    setState(() {
+      _running = true;
+      _error = null;
+      _step = 0;
+    });
+    _startSteps();
+
+    // 1) PDF 가져오기
+    final Uint8List? bytes;
+    try {
+      bytes = await TeamStore.loadSubmissionFile(submission);
+    } catch (e) {
+      debugPrint('과제물 내려받기 오류: $e');
+      _fail(friendlyError('과제물 파일을 내려받지 못했어요.', e));
+      return;
+    }
+    if (bytes == null) {
+      _fail('저장된 파일을 찾지 못했어요. 과제물을 새로 올린 다음 평가해 주세요.',
+          canRetry: false);
+      return;
+    }
+
+    // 2) Gemini로 평가하기
+    try {
+      final result = await GeminiService().evaluate(
+        pdfBytes: bytes,
+        submissionVersion: submission.version,
+        criteriaVersion: criteriaVersion,
+        taskDescription: task.description,
+        taskName: task.title,
+        assignmentType: task.assignmentType,
+      );
+      if (!mounted) return;
+      // 3) 결과 저장
+      try {
+        await TeamStore.addEvaluation(
+          widget.taskId,
+          AiEvaluation(
+            id: '',
+            submissionVersion: result.submissionVersion,
+            criteriaVersion: result.criteriaVersion,
+            items: result.items,
+            suggestions: result.suggestions,
+            improvements: result.improvements,
+          ),
+        );
+      } catch (e) {
+        debugPrint('AI 평가 저장 오류: $e');
+        _fail(friendlyError('평가는 끝났지만 결과를 저장하지 못했어요.', e));
+        return;
+      }
+      if (!mounted) return;
+      _timer?.cancel();
+      _running = false;
+      _goToResult(submission.version);
+    } on GeminiEvaluationException catch (e) {
+      _fail(e.message);
+    } catch (_) {
+      _fail('AI 평가 중 문제가 생겼어요. 다시 시도해 주세요.');
+    }
+  }
+
+  void _fail(String message, {bool canRetry = true}) {
+    if (!mounted) return;
+    _timer?.cancel();
+    setState(() {
+      _running = false;
+      _error = message;
+      _canRetry = canRetry;
+    });
+  }
+
+  /// 진행 단계 표시 (8초마다 한 단계)
+  void _startSteps() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (_step < _steps.length - 1) setState(() => _step++);
+    });
+  }
+
+  /// 진행 화면을 결과 화면으로 바꾼다 (뒤로 가면 과제물 화면으로)
+  void _goToResult(int version) {
+    if (!mounted) return;
+    context.pushReplacement(Routes.evaluationResult(widget.taskId, version: version));
+  }
+
+  void _askToWait() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('평가가 끝날 때까지 기다려 주세요.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final submission = _submission;
+
+    return PopScope(
+      canPop: !_running,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _askToWait();
+      },
+      child: Scaffold(
+        appBar: AppTopBar(title: 'AI 평가 중', showBack: !_running),
+        body: SafeArea(
+          top: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 8, AppSpacing.screenH, 24),
+            children: [
+              // 평가할 파일
+              AppCard(
+                shadow: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('평가할 파일', style: AppTextStyles.heading16),
+                    const SizedBox(height: 12),
+                    if (submission == null)
+                      Text('올린 과제물이 없어요', style: AppTextStyles.body14)
+                    else
+                      Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: AppColors.tint,
+                              borderRadius: BorderRadius.circular(AppRadius.small),
+                            ),
+                            child: Text('PDF',
+                                style: AppTextStyles.caption12Strong.copyWith(color: AppColors.secondary)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(submission.fileName, style: AppTextStyles.body14Medium),
+                                Text(
+                                  [
+                                    TeamStore.memberName(submission.uploadedBy),
+                                    submission.sizeLabel,
+                                    if (submission.pageCount != null) '${submission.pageCount}쪽',
+                                  ].join(' · '),
+                                  style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.gap),
+              // 평가 원칙
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.tint,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('평가 원칙', style: AppTextStyles.body14Medium),
+                    const SizedBox(height: 8),
+                    for (final line in const [
+                      '기본 평가 항목 7개 + 업무 설명·요구사항으로 평가해요',
+                      '배점은 과제 형식과 요구사항에 맞게 AI가 정해요',
+                      '파일에 있는 내용만 근거로 삼아요',
+                      '근거를 못 찾으면 "확인 불가"로 표시해요',
+                      '같은 파일은 다시 평가해도 같은 결과가 나와요',
+                      '점수는 AI 추정치, 최종 판단은 팀이 해요',
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.check_rounded, size: 16, color: AppColors.secondary),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(line,
+                                  style: AppTextStyles.caption13Medium.copyWith(color: AppColors.textSecondary)),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.gap),
+              // 진행 카드 또는 실패 카드
+              if (_error != null)
+                _ErrorCard(
+                  message: _error!,
+                  canRetry: _canRetry,
+                  onRetry: _evaluate,
+                  onBack: () => context.pop(),
+                )
+              else
+                _ProgressCard(step: _step, steps: _steps),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 남색 진행 카드: "AI가 읽는 중…" / 2 / 3단계 / 막대 / 단계 이름
+class _ProgressCard extends StatelessWidget {
+  const _ProgressCard({required this.step, required this.steps});
+
+  final int step;
+  final List<String> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final sub = AppTextStyles.caption12.copyWith(color: AppColors.textOnPrimarySub);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_awesome_outlined, size: 18, color: AppColors.textOnPrimary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('AI가 읽는 중…',
+                    style: AppTextStyles.body14Medium.copyWith(color: AppColors.textOnPrimary)),
+              ),
+              Text('${step + 1} / ${steps.length}단계', style: sub),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            // 막대가 부드럽게 늘어나도록
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: (step + 1) / steps.length),
+              duration: const Duration(milliseconds: 600),
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: 8,
+                color: AppColors.white,
+                backgroundColor: AppColors.secondary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < steps.length; i++)
+                Text(
+                  i < step ? '${steps[i]} ✓' : steps[i],
+                  style: AppTextStyles.caption12.copyWith(
+                    color: i <= step ? AppColors.textOnPrimary : AppColors.textOnPrimarySub,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text('평가가 끝날 때까지 앱을 열어 두세요. 앱을 닫으면 평가가 멈춰요.', style: sub),
+        ],
+      ),
+    );
+  }
+}
+
+/// 평가 실패 카드: 이유 + "다시 시도" (또는 "과제물 화면으로")
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard({
+    required this.message,
+    required this.canRetry,
+    required this.onRetry,
+    required this.onBack,
+  });
+
+  final String message;
+  final bool canRetry;
+  final VoidCallback onRetry;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.alertBg,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.error_outline_rounded, size: 18, color: AppColors.alert),
+              const SizedBox(width: 8),
+              Text('평가하지 못했어요',
+                  style: AppTextStyles.body14Medium.copyWith(color: AppColors.alert)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(message, style: AppTextStyles.body14),
+          const SizedBox(height: 12),
+          canRetry
+              ? AppButton(
+                  label: '다시 시도',
+                  icon: Icons.refresh_rounded,
+                  expand: true,
+                  onPressed: onRetry,
+                )
+              : AppButton(
+                  label: '과제물 화면으로',
+                  expand: true,
+                  onPressed: onBack,
+                ),
+        ],
+      ),
+    );
+  }
+}
