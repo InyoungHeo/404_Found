@@ -11,15 +11,9 @@ import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
 
-/// 09 업무 목록 (피그마 화면 09, 하단 탭: 업무)
-///
-/// - 위쪽 "할 일 N / 완료 N" 막대로 목록을 바꾼다.
-/// - "내 업무만"을 켜면 내가 담당한 업무만 보인다.
-/// - 왼쪽 동그라미를 누르면 바로 완료 처리된다 (Firestore에 저장되어 팀원에게 실시간 반영).
-///   완료 체크(되돌리기 포함)는 **담당자 본인만** 할 수 있다. 남의 업무 동그라미는 흐리게 보이고, 누르면 안내만 뜬다.
-/// - 완료하면 바로 완료 탭으로 옮겨지고 "완료했어요" 안내가 뜬다.
-///   완료를 푸는 건 완료 탭에서 동그라미를 누를 때만 (줄을 누르면 11 업무 상세로 간다)
-/// - 오른쪽 아래 + 버튼 → 10 새 업무
+/// 09 업무 목록 (피그마 09)
+/// - 할 일 / 완료 탭, "내 업무만"
+/// - 완료 체크는 담당자 본인만 (남의 업무 동그라미는 흐리게)
 class TaskListScreen extends StatefulWidget {
   const TaskListScreen({super.key});
 
@@ -118,8 +112,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
         final todo = all.where((t) => !t.isDone).toList();
         final done = all.where((t) => t.isDone).toList();
 
-        // 할 일 탭: 할 일 (마감 순)
-        // 완료 탭: 최근에 완료한 것부터
+        // 할 일은 마감 순, 완료는 최근 완료 순
         final shown = _tab == 0
             ? sortByDue(todo)
             : ([...done]..sort(
@@ -140,7 +133,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
                     AppSpacing.screenH,
                     0,
                   ),
-                  // 뒤로가기(← 08 팀 홈) + 제목. 업무 탭은 처음 화면이라 화살표가 없어서 추가함
+                  // 뒤로가기(→ 08) + 제목
                   child: Row(
                     children: [
                       IconButton(

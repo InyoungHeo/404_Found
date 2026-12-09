@@ -1,9 +1,4 @@
-/// 업무·일정 계산 규칙.
-///
-/// 화면에 보이는 숫자(진행률 44%, 남은 업무 4개 등)는 모두 여기서 계산한다.
-/// 화면 파일에 숫자를 직접 쓰지 않기 위해서다.
-/// Firebase를 연결해도 이 파일은 그대로 쓴다. (데이터만 Firestore에서 온다)
-/// 테스트: test/task_logic_test.dart
+/// 업무·일정 계산 (진행률, 남은 업무, 마감 표시, 담당자 추천).
 library;
 
 import '../models/models.dart';
@@ -33,7 +28,7 @@ Progress teamProgress(List<Task> tasks) =>
 Progress memberWorkload(List<Task> tasks, String uid) =>
     teamProgress(tasks.where((t) => t.assigneeId == uid).toList());
 
-/// 한 팀원에게 남은(아직 완료 안 한) 업무 수 — 08 "담당 업무 4", 10 "업무 4개"
+/// 한 팀원의 남은 업무 수
 int remainingCount(List<Task> tasks, String uid) =>
     tasks.where((t) => t.assigneeId == uid && !t.isDone).length;
 
@@ -47,11 +42,7 @@ List<Task> sortByDue(Iterable<Task> tasks) =>
 
 // ───────────── 마감 ─────────────
 
-/// 업무 줄 오른쪽 배지 글자 (09 업무 목록, 08 담당 업무)
-/// - 완료: "10/14 완료"
-/// - 오늘 마감: "오늘"
-/// - 남음: "D-3"
-/// - 지남: "지연 2일"
+/// 업무 줄 오른쪽 배지 ("10/14 완료", "오늘", "D-3", "지연 2일")
 String taskDueLabel(Task task, DateTime today) {
   if (task.isDone) {
     final c = task.completedAt;
@@ -71,11 +62,7 @@ List<DateTime> weekOf(DateTime today) {
   return List.generate(7, (i) => DateTime(monday.year, monday.month, monday.day + i));
 }
 
-/// 일정이 그날 일어나면 그날 날짜에 맞춘 일정을, 아니면 null을 돌려준다.
-///
-/// - 반복 안 함: 그날에 걸쳐 있으면 그대로 (여러 날에 걸친 시험기간도 포함)
-/// - 매주 반복: 처음 날짜와 같은 요일이고 처음 날짜 이후면, 시각은 그대로 두고 날짜만 그날로 옮긴 복사본
-///   (예: 10/5(월) 10~12시 수업 → 10/19(월) 10~12시). 복사본도 id는 원래 일정과 같다.
+/// 일정이 그날 있으면 그날 날짜로 맞춘 일정, 없으면 null (매주 반복 포함)
 Event? occurrenceOn(Event e, DateTime day) {
   final d = dateOnly(day);
   if (e.repeat == EventRepeat.weekly) {
@@ -100,8 +87,7 @@ List<Event> eventsOn(List<Event> events, DateTime day) => [
       for (final e in events) ?occurrenceOn(e, day),
     ]..sort((a, b) => a.startAt.compareTo(b.startAt));
 
-/// start~end 사이에 일어나는 일정들 (매주 반복 일정은 그 사이 날짜마다 펼친다).
-/// 시간이 겹치는지 볼 때 쓴다. 반복 안 하는 일정은 그대로 넣는다(겹치는지는 부르는 쪽에서 본다).
+/// start~end 사이의 일정 (매주 반복 일정은 날짜마다 펼침)
 List<Event> occurrencesBetween(List<Event> events, DateTime start, DateTime end) {
   final result = <Event>[];
   for (final e in events) {
@@ -130,8 +116,7 @@ List<String> memberDotsOn(List<Event> events, DateTime day, List<String> memberO
   return memberOrder.where(owners.contains).toList();
 }
 
-/// 팀 일정과 시간이 겹치는 팀원 개인 일정의 주인 uid들
-/// (08 "B 일정과 겹침", 20 "팀 일정이 팀원 B 일정과 겹쳐요")
+/// 팀 일정과 겹치는 팀원 개인 일정의 주인 uid 목록
 List<String> overlappingOwners(Event teamEvent, List<Event> events) =>
     occurrencesBetween(events, teamEvent.startAt, teamEvent.endAt)
     .where((e) => !e.isTeamEvent && e.overlaps(teamEvent))
@@ -143,7 +128,7 @@ List<String> overlappingOwners(Event teamEvent, List<Event> events) =>
 bool hasPersonalEventOn(List<Event> events, String uid, DateTime day) =>
     eventsOn(events, day).any((e) => !e.isTeamEvent && e.ownerId == uid);
 
-// ───────────── 담당자 추천 (10 새 업무 "AI 추천 받기") ─────────────
+// ───────────── 담당자 추천 (10) ─────────────
 
 /// 후보 한 명: 이 사람이 맡았을 때 팀 업무가 얼마나 고르게 나뉘는지
 class AssigneeCandidate {
@@ -159,8 +144,7 @@ class AssigneeCandidate {
 
   final String uid;
 
-  /// 이 사람이 맡은 뒤 팀원 업무량(난이도 합)의 가장 많은 사람 − 가장 적은 사람.
-  /// 작을수록 업무가 고르게 나뉜다.
+  /// 이 사람이 맡은 뒤 팀 업무량 차이 (가장 많은 사람 − 가장 적은 사람)
   final int gap;
 
   /// 이 사람의 지금 업무량 (난이도 합)
@@ -208,21 +192,12 @@ class AssigneeRecommendation {
   bool get bestIsEven => candidates.isNotEmpty && candidates.first.gap == minGap;
 }
 
-/// 업무가 가장 고르게 나뉘는 경우보다 이만큼 넘게 차이 나면 "한쪽으로 몰려요"로 본다
+/// 가장 고른 경우보다 이만큼 넘게 차이 나면 "한쪽으로 몰려요"
 const unevenGapMargin = 2;
 
-/// 업무에 맞는 담당자를 추천한다. (Gemini는 역할·난이도 판단만, 담당자는 이 계산이 고른다)
-///
-/// 기준: 선호 역할이 맞는 사람 중에서, 맡았을 때 팀 업무가 가장 고르게 나뉘는 사람
-/// 1. 후보마다 이번 업무 난이도를 그 사람 업무량에 더해 본다.
-///    업무량 = 지금까지 맡은 업무(완료 포함)의 난이도 합 (쉬움 1 · 보통 2 · 어려움 3, 안 정한 업무는 보통)
-/// 2. 그때 팀에서 업무량이 가장 많은 사람 − 가장 적은 사람(gap)을 계산한다. 작을수록 고르게 나뉜다.
-/// 3. 순서: 선호 역할이 많이 맞는 사람 → gap이 작은 사람 → 남은 업무가 적은 사람
-///    (역할이 맞는 사람이 없으면 자연히 gap만으로 정해진다)
-/// 4. 가장 고르게 나뉘는 경우보다 gap이 unevenGapMargin 넘게 크면 "업무가 한쪽으로 몰려요" 경고
-///    (자동으로 다른 사람으로 바꾸지 않고, 사람이 보고 고르게 한다)
-/// - 필요한 역할: requiredRoles(AI가 고른 것), 없으면 업무 글에 나오는 선호 역할 단어
-/// - 마감일 개인 일정은 순서에 넣지 않고 경고로만 보여준다
+/// 담당자 추천 (Gemini는 역할·난이도만 판단, 담당자는 여기서 고름).
+/// 순서: 선호 역할이 많이 맞는 사람 → 업무량 차이가 작은 사람 → 남은 업무가 적은 사람.
+/// 업무량 = 맡은 업무(완료 포함) 난이도 합. 차이가 크면 경고만 하고 사람이 고른다.
 AssigneeRecommendation? recommendAssignee({
   required String title,
   required String description,
@@ -317,8 +292,7 @@ AssigneeRecommendation? recommendAssignee({
   );
 }
 
-/// 추천 첫 문장 (10 업무 화면 "AI 추천 받기"와 23 AI 도우미가 같이 쓴다)
-/// 이름 뒤 "님"은 이 문장에만 붙인다.
+/// 추천 첫 문장 (10과 23이 같이 씀)
 String assigneeHeadline(String name, AssigneeRecommendation r) {
   final best = r.candidates.isEmpty ? null : r.candidates.first;
   final roles = best?.matchedRoles ?? const <String>[];
@@ -337,7 +311,7 @@ String assigneeHeadline(String name, AssigneeRecommendation r) {
   return '$who 선호 역할 $roleText에 맞아요. 다만 업무가 조금 몰릴 수 있어요. 2순위도 확인해 보세요.';
 }
 
-// ───────────── 역할 추천 (23 AI 도우미 "역할 추천") ─────────────
+// ───────────── 역할 추천 (23) ─────────────
 
 /// 지금 담당자보다 선호 역할이 더 잘 맞는 사람이 있는 업무
 class RoleSuggestion {
@@ -361,12 +335,7 @@ class RoleSuggestion {
   final bool makesUneven;
 }
 
-/// 이미 나눈 남은 업무를 점검해서, 지금 담당자의 선호 역할과 안 맞고
-/// 다른 팀원의 선호 역할과 맞는 업무를 찾는다.
-/// - 필요 역할: 업무에 저장된 requiredRoles(AI 추천 받기 때 저장), 없으면 업무 글에 나오는 선호 역할 단어
-/// - 맞는 사람이 여러 명이면 남은 업무량(난이도 합)이 가장 적은 사람
-/// - 넘긴 뒤 그 사람이 업무량이 가장 많아지고 차이가 unevenGapMargin을 넘으면 makesUneven
-/// - checked: 필요 역할을 알 수 있었던 업무 수 (0이면 역할을 비교할 수 없었다는 뜻)
+/// 남은 업무 중 담당자 선호 역할과 안 맞고 다른 팀원과 맞는 업무를 찾는다.
 ({List<RoleSuggestion> suggestions, int checked}) roleSuggestions(
   List<TeamMember> members,
   List<Task> tasks,
@@ -431,7 +400,7 @@ class RoleSuggestion {
   return (suggestions: result, checked: checked);
 }
 
-// ───────────── 업무 쏠림 확인 (23 AI 도우미 "역할 추천") ─────────────
+// ───────────── 업무 쏠림 확인 (23) ─────────────
 
 /// 팀 업무 쏠림 확인 결과
 class WorkloadBalance {
@@ -466,12 +435,8 @@ class WorkloadBalance {
   bool get isEven => heaviest == null;
 }
 
-/// 남은 업무가 한 사람에게 몰렸는지 보고, 몰렸으면 어떤 업무를 누구에게 넘기면 가장 고르게 되는지 찾는다.
-/// - 업무량 = 남은(완료 안 한) 업무의 난이도 합 (쉬움 1 · 보통 2 · 어려움 3, 안 정한 업무는 보통)
-/// - 차이(가장 많은 사람 − 가장 적은 사람)가 unevenGapMargin 이하면 고르게 나뉜 것으로 본다
-/// - 몰렸으면 가장 많은 사람의 남은 업무를 하나씩 다른 사람에게 넘겨 보고, 차이가 가장 작아지는 경우를 고른다
-///   (차이가 같으면 그 업무의 필요 역할이 받는 사람의 선호 역할과 맞는 쪽 → 마감이 늦은 업무)
-/// - Gemini를 쓰지 않는다. 실제로 넘기는 건 업무 화면에서 사람이 한다.
+/// 남은 업무가 한 사람에게 몰렸는지 보고, 누구에게 넘기면 가장 고르게 되는지 찾는다.
+/// 실제로 넘기는 건 사람이 업무 화면에서 한다.
 WorkloadBalance workloadBalance(List<TeamMember> members, List<Task> tasks) {
   final remaining = [for (final t in tasks) if (!t.isDone) t];
   final loads = {
@@ -534,15 +499,14 @@ WorkloadBalance workloadBalance(List<TeamMember> members, List<Task> tasks) {
   );
 }
 
-/// 두 역할 이름이 같은 역할인지 (띄어쓰기 무시, 가운데점으로 묶인 역할은 나눠서도 본다)
+/// 두 역할 이름이 같은지 (띄어쓰기 무시, 가운데점 역할은 나눠서도 봄)
 bool _sameRole(String a, String b) {
   String n(String s) => s.replaceAll(RegExp(r'\s+'), '');
   if (n(a) == n(b)) return true;
   return _roleMatches(a, b) || _roleMatches(b, a);
 }
 
-/// 선호 역할이 업무 글에 나오는지.
-/// '회의록·자료 정리'처럼 가운데점(·)으로 묶인 역할은 '회의록', '자료 정리'로 나눠서도 본다.
+/// 선호 역할이 업무 글에 나오는지 (가운데점 역할은 나눠서도 봄)
 bool _roleMatches(String role, String text) {
   if (text.contains(role)) return true;
   return role

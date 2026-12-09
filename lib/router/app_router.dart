@@ -35,12 +35,8 @@ import '../screens/team/team_list_screen.dart';
 import 'main_shell.dart';
 import 'routes.dart';
 
-/// 앱 전체 화면 지도.
-///
-/// - 하단 탭이 있는 화면(08 홈, 09 업무, 23 AI, 20 일정, 16~19 지표)은 MainShell 안에 있다.
-/// - 나머지 화면은 하단 탭 없이 전체 화면으로 열린다.
-///
-/// 새 화면을 추가하려면: routes.dart에 주소 추가 → 아래 목록에 GoRoute 추가.
+/// 앱 전체 화면 지도. 하단 탭 화면은 MainShell 안에 있다.
+/// 새 화면: routes.dart에 주소 추가 → 여기에 GoRoute 추가
 final appRouter = GoRouter(
   initialLocation: Routes.splash,
   routes: [
@@ -62,8 +58,7 @@ final appRouter = GoRouter(
       builder: (context, state) =>
           OnboardingRolesScreen(editMode: state.uri.queryParameters['edit'] == '1'),
     ),
-    // 06-1: 팀을 만들거나 참여할 때마다 이 팀에서 맡을 역할 확인
-    // 주의: '/teams/new', '/teams/join'이 위에 있어서 먼저 찾아진다.
+    // 06-1 이 팀에서 맡을 역할 ('/teams/new', '/teams/join'이 위에 있어야 함)
     GoRoute(
       path: '/teams/:teamId/roles',
       builder: (context, state) =>
@@ -130,8 +125,7 @@ final appRouter = GoRouter(
       ],
     ),
 
-    // ── 2. 업무 · 과제 평가 (하단 탭 없이 전체 화면) ──
-    // 주의: 'new'가 ':taskId'보다 먼저 있어야 '/tasks/new'가 새 업무 화면으로 간다.
+    // ── 2. 업무 · 과제 평가 ('new'가 ':taskId'보다 위에 있어야 함) ──
     GoRoute(
       path: Routes.taskNew,
       builder: (context, state) =>

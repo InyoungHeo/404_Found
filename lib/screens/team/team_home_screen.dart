@@ -14,17 +14,8 @@ import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 import '../board/board_widgets.dart';
 
-/// 08 팀 홈 (피그마 화면 08, 하단 탭: 홈)
-///
-/// 위에서부터
-/// 1. 팀 이름 · 과목 · 팀원 수 / 알림 종 / 내 아바타
-/// 2. 전체 진행률 카드 (완료 업무 ÷ 전체 업무, 최종 마감 D-day)
-/// 3. 이번 주 카드 (팀 일정 = 빨간 칸, 개인 일정 = 사람별 색 점, 이번 주 팀 일정 목록)
-/// 4. 팀 게시판 최근 글 3개 (→ 27 팀 게시판, 글 누르면 27-2)
-/// 5. 담당 업무 (내 남은 업무 중 마감이 가까운 2개)
-/// 6. AI 제안 카드 (→ 24 AI 제안 승인)
-///
-/// 숫자는 모두 TeamStore 데이터로 계산한다 (logic/task_logic.dart).
+/// 08 팀 홈 (피그마 08)
+/// 진행률 → 이번 주 → 담당 업무 → 팀 게시판 → AI 제안 카드
 class TeamHomeScreen extends StatelessWidget {
   const TeamHomeScreen({super.key});
 
@@ -186,7 +177,7 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// 남색 진행률 카드: 전체 진행률 44% / 막대 / 업무 16개 중 7개 완료 / 최종 마감 D-51
+/// 진행률 카드 (진행률, 막대, 최종 마감 D-day)
 class _ProgressCard extends StatelessWidget {
   const _ProgressCard({
     required this.progress,
@@ -269,9 +260,7 @@ class _ProgressCard extends StatelessWidget {
   }
 }
 
-/// 이번 주 카드 (08 · 08-1): 남색 머리 줄 + 월~일 7칸 + 범례 + 고른 날짜의 일정
-/// - 날짜를 누르면 그 날이 선택되고, 아래에 그날의 "내 일정 + 팀 일정"이 보인다 (처음엔 오늘)
-/// - 남색 머리 줄을 누르면 20 일정 탭이 고른 날짜로 열린다
+/// 이번 주 카드. 날짜를 누르면 그날 일정, 머리줄을 누르면 20 일정
 class _WeekCard extends StatefulWidget {
   const _WeekCard({required this.today});
 
@@ -297,8 +286,7 @@ class _WeekCardState extends State<_WeekCard> {
     final days = weekOf(today);
     final me = TeamStore.myUid;
 
-    // 고른 날짜의 일정: 팀 일정 + 내 일정만 (다른 팀원 개인 일정은 위 점으로만 보인다)
-    // 20 달력과 같은 계산(eventsOn)을 써서 매주 반복 일정도 그 날짜로 펼쳐진다
+    // 고른 날짜의 일정: 팀 일정 + 내 일정만
     final dayEvents = eventsOn(events, _selected)
         .where((e) => e.isTeamEvent || e.ownerId == me)
         .toList();
@@ -438,7 +426,7 @@ class _WeekCardState extends State<_WeekCard> {
   }
 }
 
-/// 팀원 순서 번호 → 색 (나 남색, 팀원 B 진청, 팀원 C 연파랑, 그 뒤는 반복)
+/// 팀원 순서 → 색
 Color _memberColor(int index) =>
     AppColors.members[index % AppColors.members.length];
 
@@ -570,7 +558,7 @@ class _Legend extends StatelessWidget {
   }
 }
 
-/// 내 일정 한 줄: 남색 세로줄 / 제목 / "15:00 – 17:00 · 내 일정" (누르면 21 일정 상세)
+/// 내 일정 한 줄 (누르면 21)
 class _MyEventRow extends StatelessWidget {
   const _MyEventRow({required this.event});
 
@@ -619,7 +607,7 @@ class _MyEventRow extends StatelessWidget {
   }
 }
 
-/// 이번 주 팀 일정 한 줄: 빨간 세로줄 / 제목 / "오늘 18:00 · 팀 일정" / 겹침 배지
+/// 팀 일정 한 줄 (겹침 배지)
 class _TeamEventRow extends StatelessWidget {
   const _TeamEventRow({required this.event, required this.today});
 
@@ -681,8 +669,7 @@ class _TeamEventRow extends StatelessWidget {
   }
 }
 
-/// 홈 블록: 흰 카드 안에 "제목 N · 전체 보기 ›" 머리줄 + 줄 목록(줄 사이 구분선)
-/// 담당 업무 · 팀 게시판이 같은 모양을 쓴다.
+/// 홈 블록: 제목 + 전체 보기 머리줄 + 줄 목록
 class _HomeBlock extends StatelessWidget {
   const _HomeBlock({
     required this.title,

@@ -5,10 +5,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
 
-/// 공통 부품 견본 화면 (개발 확인용).
-///
-/// 실제 사용자에게 보이는 화면이 아니다.
-/// 테마·공통 부품이 피그마 Design System과 같게 나오는지 눈으로 확인하는 곳이다.
+/// 공통 부품 견본 화면 (개발 확인용, 사용자에게 안 보임)
 class ComponentGalleryScreen extends StatefulWidget {
   const ComponentGalleryScreen({super.key});
 

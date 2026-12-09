@@ -4,18 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 
-/// 아이콘 + 제목 + 설명 + 오른쪽 화살표가 있는 한 줄 (피그마 Link Row 컴포넌트).
-///
-/// 업무 상세의 "과제물" 줄처럼 다른 화면으로 넘어가는 곳에 쓴다.
-/// 사용 예:
-/// ```dart
-/// LinkRow(
-///   icon: Icons.description_outlined,
-///   title: '과제물',
-///   subtitle: '보고서_v2.pdf · 최신',
-///   onTap: () => context.push('/tasks/1/submission'),
-/// )
-/// ```
+/// 아이콘 + 제목 + 설명 + 화살표 한 줄 (다른 화면으로 이동)
 class LinkRow extends StatelessWidget {
   const LinkRow({
     super.key,

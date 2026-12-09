@@ -14,10 +14,7 @@ import '../../utils/date_utils.dart';
 import '../../utils/validators.dart';
 import '../../widgets/widgets.dart';
 
-/// 03 팀 목록 홈 (피그마 화면 03, 03-1)
-///
-/// - 팀이 없으면: 초대 코드 카드 + 새 팀 만들기 카드 (03)
-/// - 팀이 있으면: 오늘 마감 요약 + 팀 카드 목록 + 초대 코드 칸 (03-1)
+/// 03 팀 목록 (피그마 03, 03-1)
 class TeamListScreen extends StatelessWidget {
   const TeamListScreen({super.key});
 
@@ -298,8 +295,7 @@ class _TeamCard extends StatelessWidget {
   }
 }
 
-/// 초대 코드 입력칸 + 참여 버튼.
-/// 6자리를 맞게 넣으면 05 초대 코드 참여 화면으로 간다.
+/// 초대 코드 입력칸 (6자리면 05로)
 class _InviteCodeField extends StatefulWidget {
   const _InviteCodeField({required this.hint, required this.primaryButton});
 

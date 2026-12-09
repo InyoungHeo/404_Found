@@ -11,12 +11,7 @@ import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 
-/// 26 알림 (피그마 화면 26)
-///
-/// - "오늘" / "이전"으로 나눠 보여 준다.
-/// - 안 읽은 알림은 흰 카드 + 빨간 점. 누르면 읽음이 되고 관련 화면으로 간다.
-/// - 위쪽 "모두 읽음"
-/// 종류별 아이콘: 마감·AI 평가 = 남색 반짝이, 변경 = 화살표, 피드백 = 말풍선, 지연 = 시계, 기준 = 조절
+/// 26 알림 (피그마 26). 누르면 읽음 처리 후 관련 화면으로 이동
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 

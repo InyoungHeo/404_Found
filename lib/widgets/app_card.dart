@@ -3,14 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 
-/// 흰 카드 (테두리 + 옅은 그림자, 모서리 16).
-///
-/// 화면 대부분의 묶음(진행률 카드, 이번 주 카드, 팀원 카드 등)이 이 모양이다.
-/// 사용 예:
-/// ```dart
-/// AppCard(child: Text('전체 진행률'))
-/// AppCard(onTap: () => context.push('/tasks/1'), child: ...)
-/// ```
+/// 흰 카드 (테두리 + 옅은 그림자)
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,

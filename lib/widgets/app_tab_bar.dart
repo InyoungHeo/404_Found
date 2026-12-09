@@ -4,10 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 
-/// 화면 아래 하단 탭 5개 (피그마 Tab Bar 컴포넌트).
-///
-/// 순서: 0 홈 · 1 업무 · 2 AI · 3 일정 · 4 지표
-/// 가운데 AI 탭은 네모 상자 안에 반짝 아이콘이 들어간 특별한 모양이다.
+/// 하단 탭 5개 (0 홈 · 1 업무 · 2 AI · 3 일정 · 4 지표)
 class AppTabBar extends StatelessWidget {
   const AppTabBar({super.key, required this.currentIndex, required this.onTap});
 
@@ -75,7 +72,7 @@ class _TabItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = selected ? AppColors.primary : AppColors.textTertiary;
 
-    // AI 탭: 40x32 상자. 선택되면 남색 상자 + 흰 아이콘, 아니면 연한 상자 + 남색 아이콘
+    // AI 탭: 선택되면 남색 상자 + 흰 아이콘
     final Widget iconWidget = isAi
         ? Container(
             width: 40,

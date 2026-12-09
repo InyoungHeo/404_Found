@@ -73,7 +73,7 @@ class _SignupScreenState extends State<SignupScreen> {
       TempStore.myName.value = _name.text.trim();
       TempStore.myEmail.value = _email.text.trim();
 
-      // 처음 가입한 사람은 06 선호 역할 → 07 내 일정 → 03 팀 목록 순서로 (온보딩은 가입 직후 한 번)
+      // 처음 가입하면 06 → 07 → 03 순서로
       context.go(Routes.onboardingRoles);
     } catch (e) {
       debugPrint('프로필 등록 오류: $e');

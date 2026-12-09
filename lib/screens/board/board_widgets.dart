@@ -7,7 +7,7 @@ import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 
-/// 팀 게시판(08 최근 글, 27 목록, 27-2 상세)에서 같이 쓰는 글자·배지·글 한 줄.
+/// 게시판 공통 부품 (글 한 줄, 배지)
 
 /// 말머리 이름 (이슈 · 공지)
 String postCategoryLabel(PostCategory c) => switch (c) {
@@ -49,8 +49,7 @@ String postAuthorName(String uid) =>
 String postTimeLabel(DateTime? at) =>
     at == null ? '방금' : '${at.month}/${at.day} ${formatTime(at)}';
 
-/// 게시판 글 한 줄 (08 팀 홈 최근 글, 27 목록)
-/// [말머리] 제목 / 글쓴이 · ([업무]) · (공지: 날짜 / 그 밖: 댓글 수)  … 이슈는 오른쪽에 상태 배지
+/// 게시판 글 한 줄 (08 최근 글, 27 목록)
 class PostRow extends StatelessWidget {
   const PostRow({super.key, required this.post, required this.onTap});
 

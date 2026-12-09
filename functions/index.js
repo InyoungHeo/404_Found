@@ -85,8 +85,7 @@ function makeNotification(task, type) {
     };
 }
 
-// 알림 종류(d3·d1·dDay·overdue1~3) → 업무의 알림 설정(reminders) 이름
-// 지연(overdue1~3)은 앱에서 고를 수 없고 항상 보낸다.
+// 알림 종류 → 업무의 알림 설정(reminders) 이름. 지연 알림은 항상 보낸다.
 function reminderKey(type) {
     return type.startsWith("overdue") ? "overdue" : type;
 }
@@ -192,7 +191,7 @@ exports.sendDeadlineReminders = onSchedule(
                     ? task.reminders
                     : [];
 
-                // 지연 알림(overdue1~3)은 설정과 상관없이 항상 보낸다 (앱에서 고를 수 없음)
+                // 지연 알림은 설정과 상관없이 항상 보낸다
                 const isOverdue = target.type.startsWith("overdue");
 
                 if (!isOverdue && !reminders.includes(reminderKey(target.type))) {
@@ -221,15 +220,13 @@ exports.sendDeadlineReminders = onSchedule(
 
                 const user = userSnapshot.data();
 
-                // 마감 알림 설정 확인 (25 "마감 리마인드"는 D-3·D-1·당일에만 적용)
-                // 지연 알림(overdue1~3)은 이 설정을 꺼도 항상 보낸다
+                // 마감 리마인드 설정은 D-3·D-1·당일에만 적용 (지연 알림은 항상 보냄)
                 if (!isOverdue && user.remindDeadline === false) {
                     console.log("발송 제외: 사용자가 마감 알림을 꺼둠");
                     continue;
                 }
 
-                // 앱 안 알림 목록(26)에 저장 — 토큰이 없어도 저장해서 앱 종 아이콘에 보이게 한다
-                // 문서 ID를 정해 두어서 같은 날 다시 실행해도 한 번만 생긴다
+                // 앱 알림함(26)에 저장. 문서 ID를 정해 두어 하루에 한 번만 생긴다
                 const inboxRef = db
                     .collection("users")
                     .doc(uid)
@@ -364,11 +361,7 @@ exports.sendDeadlineReminders = onSchedule(
 );
 
 // ───────────── 업무 삭제 정리 ─────────────
-// 앱에서 업무(teams/{teamId}/tasks/{taskId})를 지우면 자동으로 실행된다.
-// 그 업무 아래 댓글(comments)·과제물 정보(submissions)·AI 평가(evaluations)와
-// Storage의 과제물 PDF(teams/{teamId}/tasks/{taskId}/…)를 모두 지운다.
-// 앱에서는 "올린 사람만" 과제물을 지울 수 있어서, 다른 팀원 파일은 서버가 대신 정리한다.
-// (서버는 보안 규칙의 제한을 받지 않는다. 지역은 Firestore와 같은 asia-northeast3)
+// 업무를 지우면 그 아래 댓글·과제물·평가와 Storage PDF를 서버가 지운다.
 exports.cleanupDeletedTask = onDocumentDeleted(
     "teams/{teamId}/tasks/{taskId}",
     async (event) => {
@@ -387,16 +380,14 @@ exports.cleanupDeletedTask = onDocumentDeleted(
     },
 );
 
-// 팀 삭제 정리 (25 팀 삭제, 팀장만)
-// 앱은 팀 문서 하나만 지우고, 그 아래 데이터는 여기서 서버가 정리한다.
-// (Firestore는 문서를 지워도 하위 컬렉션이 남아서)
+// 팀 삭제 정리: 팀 문서를 지우면 그 아래 데이터와 PDF를 서버가 지운다.
 exports.cleanupDeletedTeam = onDocumentDeleted(
     "teams/{teamId}",
     async (event) => {
         const { teamId } = event.params;
         const teamRef = db.doc(`teams/${teamId}`);
 
-        // 1) Firestore: 팀원·업무(댓글·과제물 정보·평가)·일정·게시판(댓글) 전부 삭제
+        // 1) Firestore: 팀 아래 데이터 전부 삭제
         await db.recursiveDelete(teamRef);
 
         // 2) Storage: 그 팀 폴더의 과제물 PDF 전부 삭제

@@ -5,25 +5,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 
-/// 매주 반복 일정 시간표 (온보딩 07, 마이페이지 25).
-///
-/// - 가로: 월~일 7칸, 세로: 9시~23시 줄 = 9시부터 자정까지 (한 칸 = 1시간)
-/// - 빈 칸에서 손가락을 대고 끌면 네모 범위를 지금 고른 종류(brush)로 칠한다.
-/// - 이미 칠한 칸에서 시작해서 끌면 그 범위를 지운다.
-/// - 한 번 누르면 그 칸 하나만 칠하거나 지운다.
-///
-/// 칠한 칸은 {칸 번호: 일정 이름}으로 저장한다.
-/// 칸 번호 = 요일 × 24 + 시 (예: 화요일(1) 10시 → 1×24+10 = 34)
-/// 일정 이름은 '수업', '알바', 또는 기타 일정의 직접 입력 이름(예: '스터디')이다.
-///
-/// 사용 예:
-/// ```dart
-/// WeeklyScheduleGrid(
-///   cells: _cells,
-///   brush: '수업',
-///   onChanged: (c) => setState(() => _cells = c),
-/// )
-/// ```
+/// 매주 반복 시간표 (07, 25). 끌어서 칠하고, 칠한 칸에서 끌면 지운다.
+/// 칸 번호 = 요일 × 24 + 시 (예: 화요일 10시 → 34)
 class WeeklyScheduleGrid extends StatefulWidget {
   const WeeklyScheduleGrid({
     super.key,
@@ -64,8 +47,7 @@ class WeeklyScheduleGrid extends StatefulWidget {
   /// 칸 번호 만들기 (day: 0=월 … 6=일)
   static int cellKey(int day, int hour) => day * 24 + hour;
 
-  /// 일정 이름에 따른 색 (배경, 글자)
-  /// 수업 = 진청, 알바 = 연파랑, 그 밖(기타) = 연한 남색
+  /// 일정 이름별 색 (수업 진청, 알바 연파랑, 기타 연한 남색)
   static (Color, Color) colorsFor(String label) => switch (label) {
         WeeklyScheduleGrid.kindClass => (AppColors.secondary, AppColors.textOnPrimary),
         WeeklyScheduleGrid.kindJob => (AppColors.plus, AppColors.textPrimary),
@@ -219,8 +201,7 @@ class _WeeklyScheduleGridState extends State<WeeklyScheduleGrid> {
 
         if (widget.onChanged == null) return grid; // 보기 전용
 
-        // 시간표 위에서 손가락을 대면 화면 스크롤 대신 칠하기가 되도록
-        // EagerGestureRecognizer로 터치를 바로 가져온다.
+        // 시간표 위에서는 스크롤 대신 칠하기가 되도록 터치를 바로 가져온다
         return RawGestureDetector(
           gestures: {
             EagerGestureRecognizer: GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
@@ -240,8 +221,7 @@ class _WeeklyScheduleGridState extends State<WeeklyScheduleGrid> {
     );
   }
 
-  /// 칠한 칸을 요일별로 "이어진 시간 + 같은 이름" 덩어리로 묶는다.
-  /// 예: 화요일 10시 수업, 11시 수업 → (화, 10~11, 수업) 한 덩어리
+  /// 칠한 칸을 요일별로 이어진 같은 이름 덩어리로 묶는다
   List<({int day, int from, int to, String label})> _blocks(Map<int, String> cells) {
     final blocks = <({int day, int from, int to, String label})>[];
     for (var d = 0; d < _days; d++) {

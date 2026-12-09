@@ -49,10 +49,7 @@ class CriteriaItem {
       };
 }
 
-/// 평가 기준 한 버전 (Firestore: teams/{teamId}/criteria/{version})
-///
-/// 평가 기준 설정(13)에서 저장할 때마다 새 버전이 된다(v1, v2, v3…).
-/// 팀원 누구나 저장할 수 있고, 바뀌면 팀원 모두에게 알림이 간다.
+/// 평가 기준 한 버전 (13, 저장할 때마다 새 버전)
 class Criteria {
   const Criteria({
     required this.version,
@@ -121,7 +118,7 @@ class EvaluationItem {
   /// AI의 짧은 의견 (예: 1문장뿐이라 짧아요, 표 2·3에 출처 표기 없음)
   final String? note;
 
-  /// "근거 확인 필요" 표시 (인용문이 원문과 90% 미만 일치하거나 같은 근거를 3번 이상 쓴 경우)
+  /// "근거 확인 필요" (항목 누락, 근거 없음, 같은 근거 3번 이상)
   final bool needsCheck;
 
   factory EvaluationItem.fromMap(Map<String, dynamic> map) {
@@ -147,8 +144,7 @@ class EvaluationItem {
       };
 }
 
-/// 주요 개선사항 하나 (15-1 상세보기)
-/// 예: 표 2·3 (p.4) / 문제점: 데이터 출처가 없어요 / 개선 방향: 표 아래에 출처를 적어 주세요
+/// 주요 개선사항 하나 (15-1): 수정할 부분 · 문제점 · 개선 방향
 class EvaluationImprovement {
   const EvaluationImprovement({
     required this.location,
@@ -175,8 +171,7 @@ class EvaluationImprovement {
 
   /// 카드 제목 (예: 표 2·3 (p.4))
   String get title {
-    // AI가 "5. 결론", "3.2 이용 목적"처럼 장·절 번호를 붙여 주면 카드 번호(1. 2. …)와 겹쳐서 뗀다
-    // (점이 있는 번호 + 띄어쓰기만 뗀다. "2025 자료", "3.5배 증가" 같은 건 그대로 둔다)
+    // AI가 붙인 장·절 번호(예: "5. 결론")는 카드 번호와 겹쳐서 뗀다
     final cleaned = location.trim().replaceFirst(RegExp(r'^(\d+\.)+\d*\s+'), '');
     final base = cleaned.isEmpty ? '개선할 부분' : cleaned;
     return page == null ? base : '$base (p.$page)';
@@ -201,11 +196,9 @@ class EvaluationImprovement {
       };
 }
 
-/// AI 평가 결과 (Firestore: teams/{teamId}/tasks/{taskId}/evaluations/{id})
-///
-/// AI 평가 결과(15), 팀원별 AI 평가 점수(18), 종합 점수(19)에서 쓴다.
-/// 총점은 AI가 아니라 코드가 계산한다 (항목 점수 ÷ 10 × 비중의 합).
-/// ※ 이름을 Evaluation으로 하면 flutter_test의 같은 이름과 겹쳐서 AiEvaluation으로 했다.
+/// AI 평가 결과 (tasks/{taskId}/evaluations).
+/// 총점은 코드가 계산한다 (항목 점수 ÷ 10 × 비중의 합).
+/// flutter_test의 Evaluation과 이름이 겹쳐서 AiEvaluation으로 했다.
 class AiEvaluation {
   const AiEvaluation({
     required this.id,
@@ -230,12 +223,10 @@ class AiEvaluation {
   /// 주요 개선사항 한두 문장 요약 (15 첫 화면, 지표 화면 "개선점 N개")
   final List<String> suggestions;
 
-  /// 주요 개선사항 (수정할 부분 · 문제점 · 개선 방향) — 15-1 상세보기
-  /// 항목별 점수(items)는 지표(16·18·19) 계산에 쓰여서 계속 저장하지만 화면에는 안 보여준다.
+  /// 주요 개선사항 (15-1). 항목별 점수는 지표 계산용으로 따로 저장
   final List<EvaluationImprovement> improvements;
 
-  /// 상세보기에 보여줄 개선사항.
-  /// 예전에 저장된 평가(improvements 없음)는 요약 문장을 "개선 방향"으로만 보여준다.
+  /// 상세보기에 보여 줄 개선사항 (예전 평가는 요약 문장으로 대신)
   List<EvaluationImprovement> get improvementList => improvements.isNotEmpty
       ? improvements
       : [

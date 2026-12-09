@@ -3,14 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
-/// 라벨이 위에 붙은 입력칸 (피그마 Input 컴포넌트, 높이 52).
-///
-/// 테두리·배경 모양은 AppTheme의 inputDecorationTheme을 그대로 쓴다.
-/// 사용 예:
-/// ```dart
-/// AppInput(label: '이메일', hint: 'example@school.ac.kr', controller: _email)
-/// AppInput(label: '비밀번호', hint: '8자 이상', obscureText: true)
-/// ```
+/// 라벨이 위에 붙은 입력칸 (예: AppInput(label: '이메일', controller: _email))
 class AppInput extends StatelessWidget {
   const AppInput({
     super.key,
@@ -58,7 +51,7 @@ class AppInput extends StatelessWidget {
   final bool readOnly;
   final VoidCallback? onTap;
 
-  /// 최대 글자 수 (있으면 더 못 쓰게 막고, 오른쪽 아래에 "0 / 1000"처럼 글자 수를 보여 줌)
+  /// 최대 글자 수 (넘으면 막고 글자 수 표시)
   final int? maxLength;
 
   @override

@@ -13,12 +13,8 @@ import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 import 'onboarding_widgets.dart';
 
-/// 07 온보딩 · 내 일정 (피그마 화면 07)
-///
-/// - 매주 반복 일정: 시간표 칸을 끌어서 칠한다 (WeeklyScheduleGrid)
-/// - 시험기간 · 특정 날짜: 기간을 골라 이름을 붙여 추가한다
-/// 팀원에게는 "내용 비공개" 일정으로 보인다.
-/// 칠한 칸·기간은 ScheduleService가 users/{uid}와 팀별 members 문서에 저장한다.
+/// 07 내 일정 (피그마 07). 시간표 칸 칠하기 + 시험기간·특정 날짜 추가
+/// 저장 위치: users/{uid}와 팀별 members 문서
 class OnboardingScheduleScreen extends StatefulWidget {
   const OnboardingScheduleScreen({
     super.key,
@@ -26,11 +22,10 @@ class OnboardingScheduleScreen extends StatefulWidget {
     this.editMode = false,
   });
 
-  /// true: 25 마이페이지 내 일정 "수정"으로 들어온 경우 — 저장하면 마이페이지로 돌아간다
+  /// true: 25에서 수정하러 들어온 경우
   final bool editMode;
 
-  /// true: 06-1(팀 참여)에서 왔을 때 — 끝나면 08 팀 홈으로
-  /// false: 회원가입 온보딩일 때 — 끝나면 03 팀 목록으로
+  /// true: 06-1에서 옴 → 08로, false: 가입 온보딩 → 03으로
   final bool goHomeAfter;
 
   @override
@@ -133,8 +128,7 @@ class _OnboardingScheduleScreenState extends State<OnboardingScheduleScreen> {
     TempStore.myPeriods.value = _periods;
     // 입력한 내 일정을 달력·겹침 계산에 반영
     TeamStore.syncMySchedule();
-    // Firestore에 저장 (users/{나} + 내가 속한 팀들의 members/{나}).
-    // 화면은 기다리지 않고 넘어가고, 실패하면 안내만 띄운다.
+    // Firestore에 저장 (users/{나} + 내 팀들의 members/{나})
     final messenger = ScaffoldMessenger.of(context);
     ScheduleService.saveMySchedule().catchError((Object e) {
       debugPrint('내 일정 저장 오류: $e');

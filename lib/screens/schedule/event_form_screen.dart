@@ -12,12 +12,7 @@ import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
 
-/// 22 일정 추가 · 수정 (피그마 화면 22)
-///
-/// - 팀 일정 / 개인 일정
-/// - 제목, 시작·종료 (날짜 + 시각), 반복(안 함 / 매주)
-/// - 개인 일정: 하루 종일, 내용 공개 (끄면 팀원에게 "내용 비공개")
-/// - 팀 일정: 그 시간에 팀원 일정이 있으면 빨간 안내 + "다른 시간 찾기"(→ 23)
+/// 22 일정 추가·수정 (피그마 22). 팀 일정이 팀원 일정과 겹치면 안내
 class EventFormScreen extends StatefulWidget {
   const EventFormScreen({super.key, this.eventId, this.date});
 

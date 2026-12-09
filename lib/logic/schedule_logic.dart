@@ -1,15 +1,11 @@
-/// 일정 계산 규칙 (20 일정, 22 일정 추가, 23 AI 도우미 회의 잡기).
-///
-/// 업무 쪽 달력 규칙(eventsOn, hasTeamEventOn, memberDotsOn)은 task_logic.dart에 있다.
-/// 테스트: test/schedule_logic_test.dart
+/// 일정 계산 (20 달력, 22 일정 추가, 23 회의 시간 찾기)
 library;
 
 import '../models/models.dart';
 import '../utils/date_utils.dart';
 import 'task_logic.dart';
 
-/// 한 달 달력 칸 (일요일부터 시작). 앞뒤 빈 칸은 null.
-/// 예: 2026년 10월 1일이 목요일이면 → [null, null, null, null, 1일, 2일, …]
+/// 한 달 달력 칸 (일요일 시작, 앞뒤 빈 칸은 null)
 List<DateTime?> monthGrid(DateTime month) {
   final first = DateTime(month.year, month.month, 1);
   final days = DateTime(month.year, month.month + 1, 0).day;
@@ -39,9 +35,7 @@ String formatEventTime(Event e) {
   return '${formatTime(e.startAt)} – ${formatTime(e.endAt)}';
 }
 
-/// 그 시간에 개인 일정이 겹치는 팀원 uid들 (22 "이 시간에 팀원 B 일정이 있어요")
-/// exceptEventId: 수정 중인 일정 자기 자신은 빼고 본다.
-/// exceptOwner: 개인 일정을 추가할 때 내 일정끼리는 겹쳐도 경고하지 않는다.
+/// 그 시간에 개인 일정이 겹치는 팀원 uid 목록 (22 겹침 안내)
 List<String> conflictOwners(
   DateTime start,
   DateTime end,
@@ -83,15 +77,9 @@ bool isEveryoneFree(DateTime start, DateTime end, List<Event> events) {
   return !occurrencesBetween(events, start, end).any((e) => e.overlaps(probe));
 }
 
-/// 회의 시간 후보 찾기 (23 AI 도우미 "다음 주에 다 같이 되는 시간으로 회의 잡아줘")
-///
-/// 같은 시간표면 항상 같은 후보가 나오도록 AI 없이 앱 규칙으로 계산한다.
-///
-/// 규칙: 오늘이 있는 주의 "다음 주" 월~일에서, 하루에 하나씩
-/// - 평일: 저녁 19시 → 18시 → 20시 순서로, 모두 비어 있는 첫 시간
-/// - 주말: 오후 14시 → 오전 11시 → 오후 16시 순서로, 모두 비어 있는 첫 시간
-/// 을 찾고, 평일 앞에서부터 2개 + 주말 1개 (주말이 없으면 평일로 채워) 최대 3개를 날짜 순서로 돌려준다.
-/// (회의 길이 1시간)
+/// 회의 시간 후보 찾기 (23). AI 없이 규칙으로 계산한다.
+/// 다음 주에서 평일 19→18→20시, 주말 14→11→16시 중 모두 빈 첫 시간.
+/// 평일 2개 + 주말 1개, 최대 3개 (1시간)
 List<DateTime> findMeetingSlots(
   List<Event> events,
   DateTime today, {
@@ -134,11 +122,7 @@ List<DateTime> findMeetingSlots(
   return picked..sort();
 }
 
-/// 온보딩(07) 시간표에서 칠한 칸을 "매주 반복" 개인 일정으로 바꾼다.
-///
-/// - 같은 요일에 이어진 같은 이름의 칸은 한 일정으로 묶는다. (예: 화 10·11시 수업 → 화 10~12시 수업)
-/// - anchorMonday: 매주 반복이 시작되는 주의 월요일. 이 날짜 이후 모든 주에 같은 요일로 보인다.
-/// - 칸 번호 = 요일(0=월 … 6=일) × 24 + 시 (WeeklyScheduleGrid와 같음)
+/// 07 시간표 칸을 매주 반복 개인 일정으로 바꾼다 (이어진 같은 이름 칸은 하나로 묶음).
 List<Event> weeklyCellsToEvents(
   Map<int, String> cells, {
   required String ownerId,

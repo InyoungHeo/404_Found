@@ -7,10 +7,7 @@ import '../../router/routes.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 
-/// 00 스플래시 (피그마 화면 00)
-///
-/// 앱을 켜면 1.5초 동안 보이고 로그인 화면으로 넘어간다.
-/// (묶음 B에서 이미 로그인한 사람은 바로 팀 목록으로 보내도록 바꾼다)
+/// 00 스플래시 (피그마 00). 1.5초 뒤 01 로그인으로
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 

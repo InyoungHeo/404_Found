@@ -28,15 +28,8 @@ enum AppButtonSize {
   small,
 }
 
-/// 앱 공통 버튼.
-///
-/// 사용 예:
-/// ```dart
-/// AppButton(label: '저장', onPressed: _save, expand: true)
-/// AppButton(label: '삭제', style: AppButtonStyle.danger, onPressed: _delete)
-/// AppButton(label: '기간 추가', icon: Icons.add, size: AppButtonSize.small, style: AppButtonStyle.outline, onPressed: () {})
-/// ```
-/// onPressed에 null을 넣으면 흐리게 보이고 눌리지 않는다.
+/// 공통 버튼 (예: AppButton(label: '저장', onPressed: _save))
+/// onPressed가 null이면 흐리게 보이고 눌리지 않는다.
 class AppButton extends StatelessWidget {
   const AppButton({
     super.key,

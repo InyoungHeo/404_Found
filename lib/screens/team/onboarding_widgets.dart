@@ -5,7 +5,7 @@ import '../../theme/app_text_styles.dart';
 
 // 온보딩(06·07)에서 같이 쓰는 작은 부품.
 
-/// 위쪽 진행 막대 2칸. step=1이면 첫 칸만, step=2면 두 칸 모두 남색.
+/// 위쪽 진행 막대 2칸
 class OnboardingProgress extends StatelessWidget {
   const OnboardingProgress({super.key, required this.step});
 
@@ -36,8 +36,7 @@ class OnboardingProgress extends StatelessWidget {
   }
 }
 
-/// "1 / 2 · 선택" + 큰 제목 + 설명
-/// stepLabel이 null이면 단계 글자를 숨긴다 (25 마이페이지에서 수정 모드로 들어온 경우)
+/// 단계 글자 + 큰 제목 + 설명 (stepLabel이 null이면 단계 숨김)
 class OnboardingTitle extends StatelessWidget {
   const OnboardingTitle({
     super.key,

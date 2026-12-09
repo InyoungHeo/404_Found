@@ -12,13 +12,7 @@ import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
 
-/// 05 초대 코드로 참여 (피그마 화면 05)
-///
-/// 03에서 입력한 초대 코드로 Firestore에서 팀을 찾아 보여 주고 참여를 확인한다.
-/// - 찾는 중: 빙글빙글
-/// - 못 찾음: "초대 코드를 찾을 수 없어요" + 다른 코드 입력하기
-/// - 이미 참여 중: "이미 참여 중인 팀이에요" + 팀 홈으로
-/// - 찾음: 팀 정보 카드 + "○○에 참여하기" (→ 06-1 이 팀에서 맡을 역할)
+/// 05 초대 코드로 참여 (피그마 05). 찾는 중 / 못 찾음 / 이미 참여 / 찾음
 class TeamJoinScreen extends StatefulWidget {
   const TeamJoinScreen({super.key, this.code});
 
@@ -182,7 +176,7 @@ class _TeamInfoCard extends StatelessWidget {
 
   final Team team;
 
-  /// 팀원 이름 {uid: 이름} (Firestore teams/{teamId}/members)
+  /// 팀원 이름 {uid: 이름}
   final Map<String, String> names;
 
   String _nameOf(String uid) => names[uid] ?? '팀원';

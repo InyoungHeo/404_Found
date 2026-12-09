@@ -13,15 +13,7 @@ import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
 
-/// 25 마이페이지 (피그마 화면 25)
-///
-/// - 내 정보 (이름 · 이메일, 편집)
-/// - 참여 중인 팀 (팀장 배지, 최종 마감 D-day)
-/// - 선호 역할 ("팀원 보기 ›" → 25-1, "선호 역할 수정" → 06 수정 모드)
-/// - 내 일정 (매주 반복 시간표 + 시험기간·특정 날짜, "수정" → 07 수정 모드)
-/// - 설정: 일정 내용 공개 / 마감 리마인드 / 팀 변경·피드백 알림
-/// - 지금 팀 나가기(25-2, 팀원) 또는 팀 삭제(25-3, 팀장만) → 확인 창(25-4 · 25-5) → 03 팀 목록
-/// - 비밀번호 변경, 로그아웃, 회원 탈퇴
+/// 25 마이페이지 (피그마 25). 내 정보, 선호 역할, 내 일정, 알림 설정, 팀 나가기·삭제, 로그아웃
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -46,8 +38,7 @@ class ProfileScreen extends StatelessWidget {
           appBar: const AppTopBar(title: '마이페이지'),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 8, AppSpacing.screenH, 24),
-            // ⚠️ 카드 앞에 const를 붙이지 않는다.
-            // const로 만든 부품은 "안 바뀌는 것"으로 여겨져서, 위 값이 바뀌어도 다시 그려지지 않는다.
+            // 카드 앞에 const를 붙이지 않는다 (값이 바뀌어도 다시 안 그려짐)
             children: [
               _InfoCard(),
               const SizedBox(height: AppSpacing.gap),
@@ -315,7 +306,7 @@ class _ScheduleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cells = TempStore.myWeeklyCells.value;
-    // 시험기간·특정 날짜: 온보딩(07)에서 넣은 기간 + 달력에 있는 내 하루 종일 일정 (같은 것은 한 번만)
+    // 시험기간·특정 날짜 (같은 것은 한 번만)
     final periods = <Event>[
       ...TempStore.myPeriods.value,
       ...TeamStore.events.value.where((e) => e.ownerId == TeamStore.myUid && !e.isTeamEvent && e.allDay),
@@ -445,7 +436,7 @@ class _SettingsCard extends StatelessWidget {
           row('일정 내용 공개', '끄면 팀원에게 "내용 비공개"로 보여요', TempStore.showEventDetails.value,
               TeamStore.setMyEventsPublic),
           const Divider(height: 1, color: AppColors.border),
-          // 서버(users/{uid}.remindDeadline)에 저장 → 끄면 매일 9시 D-3·D-1·당일 알림이 안 온다 (지연 알림은 항상 감)
+          // 서버에 저장. 끄면 D-3·D-1·당일 알림이 안 온다 (지연 알림은 항상 감)
           row('마감 리마인드', 'D-3 · D-1 · 당일', TempStore.remindDeadline.value, (v) async {
             try {
               await AuthService.setRemindDeadline(v);
@@ -455,7 +446,7 @@ class _SettingsCard extends StatelessWidget {
             }
           }),
           const Divider(height: 1, color: AppColors.border),
-          // 서버(users/{uid}.notifyTeamChanges)에 저장 → 다시 로그인해도 유지, 끄면 팀원이 보낸 변경 알림을 숨김
+          // 서버에 저장. 끄면 팀원이 보낸 변경 알림을 숨긴다
           row('팀 변경 · 피드백 알림', '담당자·마감 변경, 수정 요청', TempStore.notifyTeamChanges.value, (v) async {
             try {
               await AuthService.setNotifyTeamChanges(v);
@@ -470,10 +461,7 @@ class _SettingsCard extends StatelessWidget {
   }
 }
 
-/// 25-2 · 25-3 지금 팀 나가기 / 팀 삭제 카드
-/// - 팀원: "[팀 이름]에서 나가기" → 25-4 확인 → 맡은 업무는 미배정, 내 개인 일정·팀원 정보 삭제
-/// - 팀장: "[팀 이름] 삭제" → 25-5 확인 → 팀 문서 삭제 (하위 데이터는 서버가 정리)
-/// 팀장은 나갈 수 없다 (팀장 넘기기 기능이 없어서).
+/// 25-2·25-3 팀 나가기(팀원) / 팀 삭제(팀장) 카드
 class _TeamLeaveCard extends StatefulWidget {
   @override
   State<_TeamLeaveCard> createState() => _TeamLeaveCardState();
@@ -520,8 +508,7 @@ class _TeamLeaveCardState extends State<_TeamLeaveCard> {
     );
     if (ok != true || !mounted) return;
 
-    // 끝나면 팀 데이터가 비워져서 이 카드가 화면에서 사라진다(mounted = false).
-    // 그래서 화면 이동·안내에 쓸 것을 미리 꺼내 둔다.
+    // 끝나면 이 카드가 사라지므로 이동·안내에 쓸 것을 미리 꺼내 둔다
     final router = GoRouter.of(context);
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _working = true);
@@ -590,8 +577,7 @@ class _AccountCard extends StatelessWidget {
     }
   }
 
-  // 회원 탈퇴는 아직 지원하지 않는다 → 확인 창 없이 바로 안내만 띄운다.
-  // (만들 때: FirebaseAuth currentUser.delete() + users/{uid} 정리)
+  // 회원 탈퇴는 아직 지원하지 않아 안내만 띄운다
   void _withdraw(BuildContext context) {
     _snack(context, '회원 탈퇴는 아직 지원하지 않아요. 내 정보는 그대로 남아 있어요.');
   }
@@ -619,8 +605,7 @@ class _AccountCard extends StatelessWidget {
             children: [
               link('비밀번호 변경', () => _snack(context, 'Google 계정으로 로그인해서 비밀번호는 Google 계정 설정에서 바꿀 수 있어요')),
               const Divider(height: 1, color: AppColors.border),
-              // 진짜 로그아웃: Firebase·Google 로그아웃 + 앱 메모리 비우기 → 01 로그인 화면
-              // (Firestore에 저장된 내 정보·팀은 그대로 남는다)
+              // 로그아웃 후 01 로그인 화면으로
               link('로그아웃', () => _logout(context)),
             ],
           ),

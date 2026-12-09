@@ -19,9 +19,7 @@ enum AppBadgeTone {
   alert,
 }
 
-/// 작은 표시 배지 (높이 22).
-///
-/// 사용 예: `AppBadge('D-1')`, `AppBadge('팀장', tone: AppBadgeTone.navy)`
+/// 작은 배지 (예: AppBadge('D-1'))
 class AppBadge extends StatelessWidget {
   const AppBadge(this.label, {super.key, this.tone = AppBadgeTone.soft});
 

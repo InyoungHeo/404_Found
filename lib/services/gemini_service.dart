@@ -6,24 +6,19 @@ import 'package:flutter/foundation.dart';
 
 import '../models/evaluation.dart';
 
-/// Gemini AI 기능 모음 (Firebase AI Logic 사용, API 키는 코드에 없음)
-/// 평가 방식: Figma "6. 평가 기준 개편안" 기준
-/// - 기본 평가 항목 7개는 고정 (사용자가 못 바꿈)
-/// - 과제 유형(형식)은 새 업무에서 필수로 고른다 → 평가 관점의 기준 (예전 업무는 비어 있어서 설명·제출물에서 파악)
-/// - 업무 설명·요구사항(교수님 강조사항 포함)이 추가 평가 기준
-/// - 배점은 AI가 과제에 맞게 정하고, 총점은 앱(AiEvaluation.totalScore)이 계산
-/// - 결과 화면에는 총점 + 주요 개선 사항만 보여준다
+/// Gemini 기능 모음 (Firebase AI Logic, API 키는 코드에 없음)
+/// - 과제 평가: 기본 항목 7개 + 과제 유형 + 업무 설명. 총점은 앱이 계산
+/// - 담당자 추천용 역할·난이도 판단, AI 도우미
 class GeminiService {
   static const _modelName = 'gemini-3.8-flash';
 
   /// 기본 모델이 바쁠 때 쓰는 예비 모델
   static const _fallbackModelName = 'gemini-3.5-flash-lite';
 
-  /// PDF 최대 크기: 14MB
-  /// (Firebase AI Logic 요청 한도 20MB, PDF는 전송할 때 base64로 약 1.33배 커짐)
+  /// PDF 최대 크기 14MB (요청 한도 20MB, base64로 약 1.33배 커짐)
   static const maxPdfBytes = 14 * 1024 * 1024;
 
-  /// 업무 설명·요구사항 최대 글자 수 (평가 기준 설정 화면의 "123 / 1000")
+  /// 업무 설명 최대 글자 수
   static const maxDescriptionLength = 1000;
 
   /// AI 응답을 기다리는 최대 시간
@@ -32,12 +27,10 @@ class GeminiService {
   /// 실패하면 몇 번까지 시도할지 (처음 1번 + 재시도 1번)
   static const _maxAttempts = 3;
 
-  /// 업무 설명에서 나온 추가 항목(교수님 강조사항 등)의 최소 배점
-  /// AI가 강조사항을 너무 가볍게 다루지 않도록 코드에서 보정한다.
+  /// 업무 설명에서 나온 추가 항목의 최소 배점
   static const minRequirementWeight = 15;
 
-  /// 기본 평가 항목 7개 (AI 평가 프롬프트에 고정, 사용자가 못 바꿈)
-  /// 평가 기준 설정 화면(2-B, 2-C)에서 이 목록을 그대로 보여주면 된다.
+  /// 기본 평가 항목 7개 (고정)
   static const baseCriteria = <({String name, String description})>[
     (name: '과제 요구사항 충족도', description: '목적·주제를 이해하고 필수 내용을 빠짐없이 담았는가'),
     (name: '내용의 정확성 및 전문성', description: '전공·교과목 수준에 맞는 내용인가'),
@@ -100,8 +93,7 @@ class GeminiService {
     'summarize_progress',
   ];
 
-  /// Gemini에게 알려주는 앱 기능 목록
-  /// Gemini는 사용자 글을 읽고 이 중 하나를 고르기만 하고, 실행은 앱의 기존 로직이 한다.
+  /// Gemini에게 알려 주는 앱 기능 목록 (Gemini는 고르기만, 실행은 앱이 한다)
   static final List<Tool> _assistantTools = [
     Tool.functionDeclarations([
       FunctionDeclaration(
@@ -207,11 +199,7 @@ class GeminiService {
   /// 채팅 답은 오래 기다리지 않는다 (실패하면 화면이 낱말 규칙으로 대신 답함)
   static const _assistantTimeout = Duration(seconds: 40);
 
-  /// AI 도우미에게 묻기
-  /// - message: 사용자가 쓴 글
-  /// - teamContext: 팀원·업무 목록 요약 (개인 일정은 넣지 않는다)
-  /// - history: 최근 대화 몇 개 (흐름을 이어가기 위해)
-  /// - 실패하면 예외를 던진다 → 화면에서 낱말 규칙으로 대신 답하면 된다
+  /// AI 도우미에게 묻기 (실패하면 예외 → 화면에서 낱말 규칙으로 답함)
   Future<AssistantReply> assist({
     required String message,
     required String teamContext,
@@ -264,7 +252,7 @@ class GeminiService {
     throw GeminiEvaluationException(_friendlyMessage(lastError), cause: lastError);
   }
 
-  // ─────────────── 업무 분석 (AI 추천 받기: 필요 역할 + 난이도) ───────────────
+  // ─────────────── 업무 분석 (필요 역할 + 난이도) ───────────────
 
   static const _taskAnalysisRule = '''
 너는 대학생 팀 프로젝트 앱 "TeamA+"에서 새 업무를 분석하는 도우미야. 담당자는 고르지 마. 아래 두 가지만 판단해.
@@ -316,11 +304,7 @@ class GeminiService {
   /// 같은 업무 글 + 같은 비교 대상이면 다시 묻지 않는다 (앱을 끄면 사라짐)
   static final Map<String, TaskAnalysis> _taskAnalysisCache = {};
 
-  /// 새 업무에 필요한 역할과 난이도를 판단한다 (담당자는 앱의 계산식이 고른다)
-  /// - roleOptions: 팀원들의 선호 역할 목록 (이 중에서만 고른다)
-  /// - referenceTasks: 비교할 팀 업무 (이름 + 난이도 1~3)
-  /// - 팀원 일정 같은 개인 정보는 보내지 않는다
-  /// - 실패하면 GeminiEvaluationException → 화면에서 단어 맞추기로 대신한다
+  /// 새 업무의 필요 역할과 난이도 판단 (개인 정보는 보내지 않음)
   Future<TaskAnalysis> analyzeTask({
     required String title,
     required String description,
@@ -392,15 +376,7 @@ class GeminiService {
     throw GeminiEvaluationException(_friendlyMessage(lastError), cause: lastError);
   }
 
-  /// 과제 AI 평가 (PDF만 가능)
-  /// - pdfBytes: 과제물 PDF 파일
-  /// - submissionVersion: 과제물 버전 (v1, v2…)
-  /// - criteriaVersion: 평가 기준 버전 (업무 설명을 고칠 때마다 올라감)
-  /// - taskDescription: 업무 설명·요구사항 (교수님 강조사항 포함) = 추가 평가 기준
-  /// - assignmentType: 업무를 만들 때 고른 과제 유형 (예: 데이터 분석 보고서)
-  ///   비어 있으면(이 기능 전에 만든 업무) AI가 설명·제출물에서 유형을 파악한다
-  /// - taskName: 있으면 넣기
-  /// - 실패하면 GeminiEvaluationException을 던진다 (message를 화면에 그대로 보여주면 됨)
+  /// 과제 AI 평가 (PDF만). 실패하면 GeminiEvaluationException
   Future<AiEvaluation> evaluate({
     required Uint8List pdfBytes,
     required int submissionVersion,
@@ -436,9 +412,7 @@ class GeminiService {
     );
   }
 
-  /// 같은 파일인지 알아보는 지문 (파일 크기 + FNV-1a 해시)
-  /// "같은 파일은 다시 평가해도 같은 결과" 원칙용:
-  /// 같은 지문 + 같은 기준 버전의 평가가 이미 저장돼 있으면 AI를 다시 부르지 말고 그 결과를 보여준다.
+  /// 같은 파일인지 알아보는 지문 (크기 + 해시)
   static String pdfFingerprint(Uint8List bytes) {
     var hash = 0x811c9dc5;
     for (final b in bytes) {
@@ -665,8 +639,8 @@ class GeminiService {
         evidence: evidence.isEmpty ? null : evidence,
         page: page > 0 ? page : null,
         note: finalNote,
-        // 근거 확인 필요: 항목 누락, 근거 없음(확인 불가), 같은 근거 3번 이상
-        // 향후 개선: 인용문이 PDF 원문과 90% 이상 일치하는지 검사 (PDF 글자 추출 기능 추가 후)
+        // 근거 확인 필요: 항목 누락, 근거 없음, 같은 근거 3번 이상
+        // 향후 개선: 인용문이 PDF 원문과 90% 이상 일치하는지 검사
         needsCheck: d.missing ||
             evidence.isEmpty ||
             (evidenceCount[evidence] ?? 0) >= 3,
@@ -715,8 +689,7 @@ class GeminiService {
     return result;
   }
 
-  /// 추가 항목은 최소 minRequirementWeight점을 받게 하고,
-  /// 남은 점수를 기본 항목에 원래 비율대로 다시 나눈다 (합계는 100 유지)
+  /// 추가 항목에 최소 배점을 주고 나머지를 기본 항목에 다시 나눈다 (합계 100)
   static List<int> _applyMinRequirementWeight(
       List<int> weights, List<_Draft> drafts) {
     final baseCount = baseCriteria.length;
@@ -763,9 +736,7 @@ class _Draft {
   final bool missing;
 }
 
-/// 화면에 그대로 보여줄 수 있는 평가 에러
-/// - message: 사용자에게 보여줄 한국어 문장
-/// - cause: 개발자가 볼 원래 에러 (디버깅용)
+/// 화면에 보여 줄 수 있는 평가 오류 (message: 안내 문장, cause: 원래 오류)
 class GeminiEvaluationException implements Exception {
   const GeminiEvaluationException(this.message, {this.cause});
   final String message;
@@ -780,8 +751,7 @@ class _EmptyResponse {
   const _EmptyResponse();
 }
 
-/// Gemini에게 주는 채점 규칙
-/// 팀에서 실험한 "대학 과제 객관적 평가 프롬프트"를 바탕으로, Figma 6번 개편안에 맞게 정리했다.
+/// Gemini에게 주는 채점 규칙 (팀이 실험한 평가 프롬프트 기준)
 const _evaluationRuleTemplate = r'''
 너는 대학생의 학업 과제를 객관적이고 공정하게 평가하는 교수님이야.
 제출된 과제물(PDF)을 분석하고, 대학 교육 수준에 맞는 평가 기준으로 과제의 완성도와 질을 종합적으로 평가해.

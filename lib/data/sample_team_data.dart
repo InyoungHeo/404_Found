@@ -1,34 +1,17 @@
-/// 예시(가짜) 팀 데이터 보관함 + 예시 데이터 스위치.
-///
-/// ── 이 파일의 두 부분 ──
-/// 1. 맨 위 `sample…()` 함수들 (앱이 쓰는 입구)
-///    TeamStore(lib/data/team_store.dart)는 앱을 켤 때·로그아웃할 때 이 함수들로 처음 값을 채운다.
-///    스위치 [useSampleData]가 꺼져 있으면(기본) 빈 값을 돌려줘서 08~26 화면이 **빈 상태**로 시작한다.
-///    → Firestore를 연결할 때 진짜 데이터와 가짜 데이터(팀원 B·C, 업무 t1~t16, 10/21)가 섞이지 않게 하려는 것.
-/// 2. 아래 `demo…()` 함수들 (원래 예시 데이터 그대로 보관)
-///    피그마 숫자와 맞춘 예시 데이터. 지우지 않는다.
-///    - 테스트(test/*_logic_test.dart)가 항상 이 데이터로 계산 규칙을 확인한다 (스위치와 상관없음).
-///    - 스위치를 켜면 앱에서도 예전처럼 이 데이터가 보인다.
-///
-/// 피그마 "예시 숫자 기준"과 맞춘 값 (디자인_피그마.md, demo…() 기준):
-/// - 업무 16개 중 7개 완료 → 팀 홈 진행률 44%
-/// - 팀원별 완료 / 전체: 나 3/7, 팀원 B 2/4, 팀원 C 2/5
-/// - 남은 업무: 나 4 · 팀원 B 2 · 팀원 C 3
-/// - 마감 준수율: 기한 안 6 ÷ 완료 7 = 86% (팀원 C만 1건 늦음)
-/// - 오늘 = 2026-10-21 (수)
+/// 예시 팀 데이터와 예시 데이터 스위치.
+/// - sample…(): 앱이 쓰는 함수. 스위치가 꺼져 있으면 빈 값을 돌려준다.
+/// - demo…(): 피그마 숫자와 맞춘 예시 데이터. 테스트에서 쓴다.
+/// 예시 기준: 업무 16개 중 7개 완료(44%), 마감 준수율 86%, 오늘 = 2026-10-21
 library;
 
 import '../models/models.dart';
 
-// ═════════════ 1. 예시 데이터 스위치 + 앱이 쓰는 입구 ═════════════
+// ═════════════ 1. 예시 데이터 스위치 ═════════════
 
-/// 예시 데이터 스위치.
-/// - false (기본): 08~26 화면이 빈 상태 + 실제 오늘 날짜로 시작한다. (DB 연결·실제 사용)
-/// - true: 피그마와 같은 예시 데이터 + 오늘 = 2026-10-21로 보인다. (예전 화면 확인용)
+/// 예시 데이터 스위치. false = 실제 데이터, true = 피그마 예시 데이터
 const bool useSampleData = false;
 
-/// 앱이 쓰는 "오늘". 스위치가 꺼져 있으면 진짜 오늘, 켜져 있으면 10/21.
-/// (TeamStore.today가 이 값을 쓴다)
+/// 앱이 쓰는 오늘 날짜 (스위치를 켜면 10/21)
 DateTime get sampleToday => useSampleData ? demoToday : DateTime.now();
 
 /// 처음 열린 팀 (팀 목록에서 팀을 고르기 전 자리값). 꺼져 있으면 빈 팀.
@@ -36,14 +19,14 @@ Team sampleTeamInfo() => useSampleData
     ? demoTeamInfo()
     : const Team(id: '', name: '', ownerId: '', memberIds: [], inviteCode: '');
 
-/// 팀원 목록. 꺼져 있으면 빈 목록 (진짜 팀원은 Firestore members에서 온다)
+/// 팀원 목록 (스위치가 꺼져 있으면 빈 목록)
 List<TeamMember> sampleMembers(List<String> myRoles) =>
     useSampleData ? demoMembers(myRoles) : const [];
 
 /// 업무 목록. 꺼져 있으면 빈 목록
 List<Task> sampleTasks() => useSampleData ? demoTasks() : const [];
 
-/// 일정 목록. 꺼져 있으면 빈 목록 (07에서 입력한 내 일정은 TeamStore가 따로 넣어 준다)
+/// 일정 목록 (스위치가 꺼져 있으면 빈 목록)
 List<Event> sampleEvents() => useSampleData ? demoEvents() : const [];
 
 /// 업무별 과제물. 꺼져 있으면 비어 있음
@@ -53,8 +36,7 @@ Map<String, List<Submission>> sampleSubmissions() =>
 /// AI 제안. 꺼져 있으면 비어 있음
 List<AiSuggestion> sampleSuggestions() => useSampleData ? demoSuggestions() : const [];
 
-/// 평가 기준. 꺼져 있어도 비우지 않는다 — 13 평가 기준·15 평가 결과 화면은 기준이 최소 하나 있어야 동작한다.
-/// 그래서 기본 항목 3개만 있는 v1으로 시작한다 (비중 합 100). 팀원 누구나 13에서 바꿀 수 있다.
+/// 평가 기준. 화면이 동작하려면 기준이 하나는 있어야 해서 기본 v1으로 시작한다.
 Criteria sampleCriteria() => useSampleData ? demoCriteria() : defaultCriteria();
 
 /// 업무별 AI 평가 결과. 꺼져 있으면 비어 있음
@@ -69,7 +51,7 @@ Map<String, List<FeedbackComment>> sampleComments() =>
 List<AppNotification> sampleNotifications() =>
     useSampleData ? demoNotifications() : const [];
 
-/// 새 팀의 기본 평가 기준 v1: 기본 항목 3개 (문제 정의 40 · 분석 과정 30 · 결과 해석 30)
+/// 기본 평가 기준 v1 (문제 정의 40 · 분석 과정 30 · 결과 해석 30)
 Criteria defaultCriteria() => const Criteria(
       version: 1,
       items: [
@@ -79,12 +61,12 @@ Criteria defaultCriteria() => const Criteria(
       ],
     );
 
-// ═════════════ 2. 원래 예시 데이터 (보관용 — 테스트·스위치 켰을 때) ═════════════
+// ═════════════ 2. 예시 데이터 (테스트용) ═════════════
 
 /// 예시 데이터의 "오늘". 피그마 화면이 모두 이 날짜 기준이다.
 final DateTime demoToday = DateTime(2026, 10, 21, 9);
 
-/// 날짜를 짧게 쓰기 위한 도우미: d(10, 26, 23, 59) → 2026-10-26 23:59
+/// 날짜 도우미: d(10, 26, 23, 59) → 2026-10-26 23:59
 DateTime _d(int month, int day, [int hour = 23, int minute = 59]) =>
     DateTime(2026, month, day, hour, minute);
 
@@ -99,7 +81,7 @@ Team demoTeamInfo() => Team(
       finalDueAt: DateTime(2026, 12, 11),
     );
 
-/// 예시 팀원 3명. 순서 = 달력 점·차트 색 순서 (나 남색, 팀원 B 진청, 팀원 C 연파랑)
+/// 예시 팀원 3명 (순서 = 달력 점·차트 색 순서)
 List<TeamMember> demoMembers(List<String> myRoles) => [
       TeamMember(
         uid: 'me',
@@ -140,7 +122,6 @@ List<Task> demoTasks() => [
           status: TaskStatus.done, completedAt: _d(10, 13, 22, 0)),
 
       // ── 팀원 B: 4개 (완료 2) ──
-      // t8 = 피그마 11 업무 상세 · 12 과제물의 예시 업무 (마감 10/26 (월) 23:59, D-5)
       Task(id: 't8', title: '보고서 초안 작성', assigneeId: 'b', dueAt: _d(10, 26),
           description: '조사 결과를 바탕으로 5쪽 이내 보고서 초안을 쓴다.\n'
               '교수님 강조사항: 데이터 출처를 표마다 적고, 결론에 한계점을 포함할 것.'),
@@ -181,12 +162,7 @@ Event _personal(String id, String title, String owner, int day, int h1, int h2) 
       endAt: DateTime(2026, 10, day, h2),
     );
 
-/// 예시 일정 (10월) — 피그마 20 달력과 같다.
-/// - 팀 일정: 7·21·28일
-/// - 나: 9·14~16(시험기간)·22·27일
-/// - 팀원 B: 20~24(하루 종일)·29일
-/// - 팀원 C: 15·22·30일
-/// 개인 일정은 기본이 "내용 비공개"(isPublic: false)다.
+/// 예시 일정 (10월, 피그마 20 달력과 같음)
 List<Event> demoEvents() => [
       Event(id: 'e-t07', title: '주제 발표 리허설', type: EventType.team, ownerId: 'c',
           startAt: DateTime(2026, 10, 7, 16), endAt: DateTime(2026, 10, 7, 17),
@@ -244,7 +220,7 @@ List<AiSuggestion> demoSuggestions() => const [
       ),
     ];
 
-// ───────────── 평가 기준 · AI 평가 · 피드백 (12~15, 18~19) ─────────────
+// ───────────── 평가 기준 · AI 평가 · 피드백 ─────────────
 
 /// 예시 평가 기준 v2 (13 평가 기준 설정): 기본 3개 + 교수님 2개
 Criteria demoCriteria() => Criteria(
@@ -262,8 +238,7 @@ Criteria demoCriteria() => Criteria(
       ],
     );
 
-/// 모든 항목에 같은 점수를 준 간단한 평가 (상세 근거가 없는 예시 업무용)
-/// 예: 8.2점씩 → 총점 82
+/// 모든 항목에 같은 점수를 준 간단한 평가 (예: 8.2점씩 → 82점)
 AiEvaluation _flatEvaluation(String id, double score, DateTime at, {int version = 1}) =>
     AiEvaluation(
       id: id,
@@ -276,10 +251,7 @@ AiEvaluation _flatEvaluation(String id, double score, DateTime at, {int version 
       ],
     );
 
-/// 예시 AI 평가 결과 {업무 id: [평가 …]}
-///
-/// 업무별 최신 점수: 나 80·82·84 (평균 82), 팀원 B 78·84 (평균 81), 팀원 C 70·74 (평균 72)
-/// → 평가받은 업무 7개 팀 평균 79점 (피그마 18)
+/// 예시 AI 평가 결과 {업무 id: [평가]}. 팀 평균 79점 (피그마 18)
 Map<String, List<AiEvaluation>> demoEvaluations() => {
       // 나
       't5': [_flatEvaluation('ev-t5', 8.0, DateTime(2026, 10, 4, 21))],

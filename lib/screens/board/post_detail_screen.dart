@@ -12,13 +12,7 @@ import '../../utils/error_message.dart';
 import '../../widgets/widgets.dart';
 import 'board_widgets.dart';
 
-/// 27-2 글 상세 (피그마 화면 27-2, 하단 탭 없음)
-///
-/// - 말머리 · (이슈: 상태) / 제목 / 글쓴이 · 시각 / 내용
-/// - 이슈만: 연결된 업무(누르면 11 업무 상세), "다른 담당자 추천"(→ 10 업무 수정),
-///   상태 드롭다운(미해결 · 해결 중 · 해결 완료 — 아무 상태로나 바꿀 수 있음, 팀원 누구나)
-/// - 댓글 목록 + 아래 댓글 입력칸. 내 댓글은 "삭제"
-/// - 내 글이면 위 ··· → 글 삭제
+/// 27-2 글 상세 (피그마 27-2). 이슈는 업무 연결·상태 변경·다른 담당자 추천이 있다.
 class PostDetailScreen extends StatefulWidget {
   const PostDetailScreen({super.key, required this.postId});
 
@@ -47,7 +41,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  /// 이슈 상태 바꾸기 (드롭다운에서 고른 상태로 — 해결 중 → 미해결처럼 거꾸로도 됨)
+  /// 이슈 상태 바꾸기 (아무 상태로나 가능)
   Future<void> _setStatus(Post post, IssueStatus status) async {
     if (status == post.status) return;
     try {
@@ -58,7 +52,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
   }
 
-  /// "다른 담당자 추천" → 연결된 업무의 10 업무 수정 화면 (거기서 "AI 추천 받기")
+  /// "다른 담당자 추천" → 10 업무 수정
   void _recommend(Task task) {
     context.push(Routes.taskEdit(task.id));
     _snack('"AI 추천 받기"를 누르면 다른 담당자를 추천받을 수 있어요');
@@ -197,7 +191,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 }
 
-/// 글 카드: 배지 / 제목 / 글쓴이·시각 / 내용 / (이슈) 연결된 업무 · 버튼 2개
+/// 글 카드
 class _PostCard extends StatelessWidget {
   const _PostCard({required this.post, required this.onStatus, required this.onRecommend});
 
@@ -302,8 +296,7 @@ class _PostCard extends StatelessWidget {
   }
 }
 
-/// 이슈 상태 드롭다운 — "다른 담당자 추천" 버튼(AppButton 테두리·작은 크기)과 같은 모양.
-/// 누르면 미해결 · 해결 중 · 해결 완료 목록이 펼쳐지고, 지금 상태에는 체크가 보인다.
+/// 이슈 상태 드롭다운
 class _StatusDropdown extends StatelessWidget {
   const _StatusDropdown({required this.status, required this.onChanged});
 
@@ -337,8 +330,7 @@ class _StatusDropdown extends StatelessWidget {
             ),
           ),
       ],
-      // 버튼 모양: AppButton(outline, small)과 같은 높이 38 · 테두리 · 글자
-      // 상태 글자는 가운데, 채워진 역삼각형(▼)은 버튼 오른쪽 끝 (피그마 27-2와 같음)
+      // 버튼 모양은 AppButton(outline, small)과 같게
       child: Container(
         height: 38,
         decoration: BoxDecoration(

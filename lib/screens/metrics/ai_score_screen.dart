@@ -8,11 +8,7 @@ import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
 import 'metrics_widgets.dart';
 
-/// 18 팀원별 AI 평가 점수 (피그마 화면 18) — 팀원 모두가 볼 수 있다.
-///
-/// - 팀 평균 (평가받은 모든 업무의 최신 점수 평균)
-/// - 팀원 카드 (낮은 순): 평균 점수 / 막대 / 업무별 점수 (누르면 15 평가 결과)
-/// - 계산식 안내
+/// 18 팀원별 AI 평가 점수 (피그마 18)
 class AiScoreScreen extends StatelessWidget {
   const AiScoreScreen({super.key});
 

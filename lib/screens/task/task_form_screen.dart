@@ -12,19 +12,10 @@ import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
 
-/// 10 새 업무 · 수정 (피그마 화면 10)
-///
-/// - taskId가 없으면 "새 업무", 있으면 그 업무를 불러와 "업무 수정"
-/// - 담당자 카드 3장 (팀원별 남은 업무 수 표시)
-/// - "AI 추천 받기":
-///   1) Gemini가 필요한 역할과 난이도를 판단 (난이도는 팀의 다른 업무와 비교해서 제안)
-///   2) 담당자는 계산(logic/task_logic.dart recommendAssignee)이 고른다
-///      선호 역할이 맞는 사람 중에서 맡았을 때 업무가 가장 고르게 나뉘는 사람 → 상위 3명을 보여줌
-///   3) Gemini가 실패하면 업무 글의 단어로 역할을 찾는다
-/// - 난이도는 AI가 제안하고 사람이 확정한다 (쉬움 · 보통 · 어려움)
-/// - 저장하면 Firestore teams/{teamId}/tasks에 저장되고 팀원 화면에 실시간 반영
-/// - 마감일, 리마인드 (D-3 · D-1 · 당일 중 선택 — 완료 전까지만)
-///   지연 알림(마감 1~3일 지남)은 고르지 않아도 항상 간다 (Cloud Function)
+/// 10 새 업무·수정 (피그마 10)
+/// - AI 추천 받기: Gemini가 역할·난이도를 판단하고, 담당자는 recommendAssignee가 고른다
+/// - 과제 유형은 필수, 난이도는 AI가 제안하고 사람이 정한다
+/// - 지연 알림은 리마인드 선택과 상관없이 항상 간다
 class TaskFormScreen extends StatefulWidget {
   const TaskFormScreen({super.key, this.taskId, this.initialTitle});
 
@@ -83,7 +74,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   /// 업무명 입력 오류 문구
   String? _titleError;
 
-  /// 과제 유형 (필수): assignmentTypes 중 하나 또는 assignmentTypeOther("기타")
+  /// 과제 유형 (필수)
   String? _typeChoice;
 
   /// "기타"를 골랐을 때 직접 쓴 과제 유형
@@ -113,7 +104,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         _original = task;
         _title.text = task.title;
         _description.text = task.description;
-        // 담당자가 나가서 비어 있는 업무(미배정)는 아무도 안 고른 상태로 시작 → 저장 전에 다시 고르게
+        // 미배정 업무는 담당자를 다시 고르게 비워 둔다
         _assigneeId = task.assigneeId.isEmpty ? null : task.assigneeId;
         _dueAt = task.dueAt;
         _dueText.text = formatYmd(task.dueAt);
@@ -121,7 +112,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         _difficulty = task.difficulty;
         _difficultyTouched = task.difficulty != null;
         _requiredRoles = task.requiredRoles;
-        // 과제 유형: 목록에 있으면 그대로, 없으면 "기타" + 직접 입력 (예전 업무는 비어 있어서 다시 골라야 저장된다)
+        // 과제 유형: 목록에 없으면 "기타" + 직접 입력
         final type = task.assignmentType;
         if (assignmentTypes.contains(type)) {
           _typeChoice = type;
@@ -144,8 +135,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     super.dispose();
   }
 
-  /// AI 추천 받기
-  /// Gemini: 필요한 역할 + 난이도(팀 업무와 비교) → 계산식: 담당자 상위 3명
+  /// AI 추천 받기: Gemini(역할 + 난이도) → 계산식(담당자 상위 3명)
   Future<void> _recommend() async {
     if (_analyzing) return;
     final title = _title.text.trim();
@@ -192,8 +182,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     });
   }
 
-  /// 추천 다시 계산 (Gemini 없이). 난이도를 바꾸면 이 업무의 무게가 달라져서 순서가 바뀔 수 있다.
-  /// setState 안에서 부른다.
+  /// 추천 다시 계산 (Gemini 없이, 난이도를 바꿨을 때)
   void _recalculate() {
     final result = recommendAssignee(
       title: _title.text.trim(),
@@ -277,7 +266,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     setState(() {
       _titleError = title.isEmpty ? '업무명을 입력해 주세요' : null;
       _typeError = _typeChoice == null ? '과제 유형을 골라야 저장할 수 있어요' : null;
-      // "기타"는 직접 쓴 이름이 AI 평가에 그대로 들어가서, 비었거나 너무 길면 막는다
+      // "기타"가 비었거나 너무 길면 막는다
       _typeOtherError = _typeChoice != assignmentTypeOther
           ? null
           : typeOther.isEmpty
@@ -302,7 +291,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       return;
     }
 
-    // 리마인드는 D-3 → D-1 → 당일 순서로 저장 (지연은 항상 보내서 고르지 않음)
+    // 리마인드는 D-3 → D-1 → 당일 순서로 저장
     final reminders = ReminderTiming.values.where(_reminders.contains).toList();
 
     setState(() {
@@ -325,7 +314,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           requiredRoles: _requiredRoles,
           assignmentType: assignmentType,
           createdBy: TeamStore.myUid,
-          // 만든 시각: 실제 지금 시각 (Firestore 저장 때는 서버 시각으로 다시 적힌다)
+          // 만든 시각 (저장할 때 서버 시각으로 바뀜)
           createdAt: DateTime.now(),
         );
 
@@ -455,7 +444,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               hint: '요구사항과 교수님 강조사항을 적어 주세요\n예: 10쪽 이내, 시각화 3개 이상',
               controller: _description,
               maxLines: 3,
-              // AI 평가가 받는 최대 글자 수와 같게 (넘으면 평가가 거부되므로 입력할 때 막음)
+              // AI 평가가 받는 최대 글자 수와 같게
               maxLength: GeminiService.maxDescriptionLength,
             ),
             const SizedBox(height: 8),
@@ -485,7 +474,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                     selected: _difficulty == d,
                     onTap: () => setState(() {
                       if (_difficulty == d) {
-                        // 고른 칩을 다시 누르면 선택 취소 → "안 정함" (AI 제안을 다시 받을 수 있음)
+                        // 고른 칩을 다시 누르면 "안 정함"
                         _difficulty = null;
                         _difficultyTouched = false;
                       } else {
@@ -695,7 +684,6 @@ class _MemberCard extends StatelessWidget {
 }
 
 /// AI 추천 이유 박스
-/// 설명 칸 아래 안내: 과제 유형과 설명이 AI 평가 기준으로 쓰인다 (피그마 10 · 설명 칸 밖으로 뺀 안내)
 class _EvaluationNote extends StatelessWidget {
   const _EvaluationNote();
 
@@ -802,11 +790,7 @@ class _RecommendationBox extends StatelessWidget {
   }
 }
 
-/// 후보 한 줄
-/// 1. 박해림 · 가장 고르게 나뉘어요
-///    맡으면 업무량 0 → 2
-///    ⚠ 마감일에 개인 일정이 있어요
-/// (업무량은 "이 사람이 맡았다고 치면"의 값이라, 난이도를 바꾸면 화살표 뒤 숫자만 바뀐다)
+/// 후보 한 줄 (이름, 업무량 변화, 마감일 일정 경고)
 class _CandidateRow extends StatelessWidget {
   const _CandidateRow({
     required this.rank,

@@ -3,7 +3,7 @@ import 'package:teamaplus/data/sample_team_data.dart';
 import 'package:teamaplus/logic/evaluation_logic.dart';
 import 'package:teamaplus/models/models.dart';
 
-/// AI 평가 · 피드백 계산 규칙 테스트 (logic/evaluation_logic.dart). 실행: flutter test
+/// AI 평가 계산 테스트
 void main() {
   final evaluations = demoEvaluations();
 

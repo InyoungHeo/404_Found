@@ -1,6 +1,4 @@
-/// 날짜 표시 도우미.
-///
-/// 앱 곳곳에서 "12/11 (금)", "D-51" 같은 모양으로 날짜를 보여 줄 때 쓴다.
+/// 날짜 표시 도우미 (예: 12/11 (금), D-51)
 library;
 
 const List<String> _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
@@ -26,10 +24,7 @@ String formatYmd(DateTime date) {
 String formatRange(DateTime start, DateTime end) =>
     '${start.month}/${start.day} ~ ${end.month}/${end.day}';
 
-/// 마감까지 남은 날 표시.
-/// - 남았으면 "D-51"
-/// - 오늘이면 "D-day"
-/// - 지났으면 "D+3"
+/// 마감까지 남은 날 (D-51, D-day, D+3)
 String dDayLabel(DateTime due, {DateTime? today}) {
   final base = dateOnly(today ?? DateTime.now());
   final diff = dateOnly(due).difference(base).inDays;

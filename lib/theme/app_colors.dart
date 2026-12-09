@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// 앱에서 쓰는 모든 색.
-///
-/// 피그마 Design System 페이지의 색 변수(TEAMA+ Color)와 이름·값이 같다.
-/// 색을 바꾸고 싶으면 화면 파일이 아니라 **이 파일만** 고치면 앱 전체에 반영된다.
+/// 앱의 모든 색 (피그마 Design System과 같은 값)
 class AppColors {
   AppColors._(); // 객체를 만들지 않고 AppColors.primary 처럼 바로 쓴다.
 

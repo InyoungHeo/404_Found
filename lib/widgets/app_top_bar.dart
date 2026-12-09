@@ -3,21 +3,8 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
-/// 화면 맨 위 제목 줄 (피그마 App Bar 컴포넌트, 높이 52).
-///
-/// 왼쪽은 세 가지 중 하나:
-/// - 뒤로가기 화살표 (기본)
-/// - 글자 버튼 (예: "취소")
-/// - 없음
-///
-/// 사용 예:
-/// ```dart
-/// Scaffold(
-///   appBar: AppTopBar(title: '업무 상세', actionText: '수정', onAction: _edit),
-///   body: ...,
-/// )
-/// AppTopBar.cancel(title: '새 업무', onCancel: () => context.pop())
-/// ```
+/// 상단 제목 줄 (왼쪽: 뒤로가기 / 글자 버튼 / 없음)
+/// 예: AppTopBar(title: '업무 상세', actionText: '수정', onAction: _edit)
 class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   /// 왼쪽에 뒤로가기 화살표가 있는 제목 줄
   const AppTopBar({
@@ -57,7 +44,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   final String? actionText;
   final VoidCallback? onAction;
 
-  /// 오른쪽 끝 "···" 버튼을 눌렀을 때 할 일 (null이면 버튼 없음). 예: 업무 상세(11)의 삭제 메뉴
+  /// "···" 버튼을 눌렀을 때 할 일 (null이면 버튼 없음)
   final VoidCallback? onMore;
 
   /// 왼쪽 버튼을 눌렀을 때 할 일. null이면 이전 화면으로 돌아간다.

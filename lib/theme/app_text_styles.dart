@@ -3,19 +3,12 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 
-/// 앱에서 쓰는 글자 스타일 11가지.
-///
-/// 피그마 Design System의 텍스트 스타일과 이름·크기·굵기·줄 간격이 같다.
-/// 글꼴은 Noto Sans KR (피그마와 동일).
-///
-/// 사용 예: `Text('팀 홈', style: AppTextStyles.title22)`
-/// 색만 바꾸고 싶을 때: `AppTextStyles.body14.copyWith(color: AppColors.textTertiary)`
+/// 글자 스타일 (피그마 텍스트 스타일과 같음, Noto Sans KR)
+/// 예: Text('팀 홈', style: AppTextStyles.title22)
 class AppTextStyles {
   AppTextStyles._();
 
-  /// 피그마 값(글자 크기, 줄 높이 px, 굵기)으로 Flutter 글자 스타일을 만든다.
-  /// - Flutter의 height는 "줄 높이 ÷ 글자 크기" 비율이다.
-  /// - 자간은 피그마에서 -1% → 글자 크기 × -0.01.
+  /// 피그마 값(크기, 줄 높이, 굵기)으로 글자 스타일 만들기
   static TextStyle _style(double size, double lineHeight, FontWeight weight) {
     return GoogleFonts.notoSansKr(
       fontSize: size,
@@ -47,7 +40,7 @@ class AppTextStyles {
   /// Body/14 · Regular — 본문
   static TextStyle get body14 => _style(14, 20, FontWeight.w400);
 
-  /// Caption/13 Medium · Medium — 작은 버튼, 칩, 라벨, 안내 문구
+  /// Caption/13 Medium — 작은 버튼, 칩, 라벨
   static TextStyle get caption13Medium => _style(13, 18, FontWeight.w500);
 
   /// Caption/12 · Regular — 보조 설명

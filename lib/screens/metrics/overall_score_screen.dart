@@ -8,13 +8,7 @@ import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
 import 'metrics_widgets.dart';
 
-/// 19 팀원별 종합 점수 (피그마 화면 19)
-///
-/// 16 나의 평가 지표의 "팀원 종합 점수 계산하기"로 들어온다.
-/// - 팀 종합 점수 카드 = (팀 마감 준수율 + 팀 AI 평균) ÷ 2
-/// - 종합 점수 비교 세로 막대 차트 (낮은 순, 나는 남색 · 팀원은 진청)
-/// - 팀원별 종합 점수 카드 (낮은 순): 종합 점수 + 마감 준수율 막대 + AI 평가 점수 막대
-/// - 범례, 계산식 안내
+/// 19 팀원별 종합 점수 (피그마 19)
 class OverallScoreScreen extends StatelessWidget {
   const OverallScoreScreen({super.key});
 

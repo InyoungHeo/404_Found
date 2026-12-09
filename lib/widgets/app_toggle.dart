@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// 켜기/끄기 스위치 (피그마 Toggle 컴포넌트, 44x26).
-///
-/// 사용 예: `AppToggle(value: _remind, onChanged: (v) => setState(() => _remind = v))`
+/// 켜기/끄기 스위치
 class AppToggle extends StatelessWidget {
   const AppToggle({super.key, required this.value, required this.onChanged});
 

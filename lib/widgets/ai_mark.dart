@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// AI가 말하거나 제안할 때 붙이는 남색 네모 표시 (피그마 AI Mark 컴포넌트).
-///
-/// 사용 예: `const AiMark()`, `const AiMark(large: true)`
+/// AI 표시 남색 네모 (예: const AiMark())
 class AiMark extends StatelessWidget {
   const AiMark({super.key, this.large = false});
 

@@ -1,7 +1,4 @@
-/// 공통 부품 모음.
-///
-/// 화면 파일에서 이 파일 하나만 import 하면 모든 공통 부품을 쓸 수 있다.
-/// `import '../../widgets/widgets.dart';`
+/// 공통 부품 모음 (이 파일 하나만 import)
 library;
 
 export 'ai_mark.dart';

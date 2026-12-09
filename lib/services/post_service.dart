@@ -3,16 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/post.dart';
 
-/// 팀 게시판 Firestore 연결 (08 팀 홈 최근 글, 27 팀 게시판, 27-1 글쓰기, 27-2 글 상세).
-///
-/// Firestore 구조
-/// ```
-/// teams/{teamId}/posts/{postId}
-///   category(issue·notice), title, body, authorId,
-///   taskId(이슈만, 연결된 업무), status(이슈 상태 open·inProgress·resolved), commentCount, createdAt(서버 시각)
-///   └─ comments/{commentId}   authorId, text, createdAt
-/// ```
-/// 화면은 이 서비스를 직접 부르지 않고 TeamStore를 통해 쓴다.
+/// 팀 게시판 (teams/{teamId}/posts)
 class PostService {
   PostService._();
 
@@ -24,7 +15,7 @@ class PostService {
     return _db.collection('teams').doc(teamId).collection('posts');
   }
 
-  /// 그 글의 댓글 모음 (teams/{teamId}/posts/{postId}/comments)
+  /// 그 글의 댓글 모음
   static CollectionReference<Map<String, dynamic>> _comments(
     String teamId,
     String postId,
@@ -38,8 +29,7 @@ class PostService {
     return uid;
   }
 
-  /// 팀 게시글을 실시간으로 받는다 (최신 글이 위로).
-  /// 방금 쓴 글은 서버 시각이 아직 없어서(null) 맨 위로 보낸다.
+  /// 게시글 실시간 구독 (최신 글이 위, 방금 쓴 글은 맨 위)
   static Stream<List<Post>> watchPosts(String teamId) {
     return _posts(teamId).snapshots().map((snapshot) {
       final list = snapshot.docs
@@ -84,9 +74,7 @@ class PostService {
     await _posts(teamId).doc(postId).update({'status': status.name});
   }
 
-  /// 글 삭제 (27-2 ··· → 삭제) — 쓴 사람만.
-  /// 댓글을 먼저 지운다 (Firestore는 하위 문서를 자동으로 안 지움).
-  /// 보안 규칙이 "글쓴이는 자기 글의 댓글을 지울 수 있음"으로 되어 있어야 한다.
+  /// 글 삭제 (쓴 사람만). 댓글을 먼저 지운다.
   static Future<void> deletePost({
     required String teamId,
     required String postId,
@@ -114,7 +102,7 @@ class PostService {
     });
   }
 
-  /// 댓글 쓰기 — 댓글 저장 + 글의 댓글 수 +1 을 한 번에 (둘 중 하나만 되는 일이 없게)
+  /// 댓글 쓰기 (댓글 저장과 댓글 수 +1을 한 번에)
   static Future<void> addComment({
     required String teamId,
     required String postId,

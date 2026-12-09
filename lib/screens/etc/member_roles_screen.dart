@@ -7,11 +7,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
 
-/// 25-1 팀원 선호 역할 (피그마 화면 25-1)
-///
-/// 25 마이페이지 선호 역할 카드의 "팀원 보기 ›"로 들어온다.
-/// 팀원마다 선호 역할 · 쓸 수 있는 도구 · 남은 업무 수. AI가 업무를 추천할 때 참고한다.
-/// (주요 기능 2 "역할 분배"를 보여 주는 화면)
+/// 25-1 팀원 선호 역할 (피그마 25-1)
 class MemberRolesScreen extends StatelessWidget {
   const MemberRolesScreen({super.key});
 

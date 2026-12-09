@@ -17,17 +17,10 @@ import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
 import '../metrics/metrics_widgets.dart' show MetricBar;
 
-/// 23 AI 도우미 (피그마 화면 23, 하단 탭: AI)
-///
-/// 채팅 화면. 빠른 버튼(회의 잡기 · 역할 추천 · 진행 현황 요약) + 직접 입력.
-/// 바꾸기 전엔 항상 확인을 받는다 (회의는 "①로 팀 일정 추가"를 눌러야 추가됨).
-///
-/// 답 만드는 방식 (Gemini Function Calling)
-/// - 빠른 버튼: Gemini 없이 바로 실행 (빠르고 항상 같은 결과, 하루 한도도 안 씀)
-/// - 직접 입력: Gemini가 앱 기능(회의 잡기 · 역할 추천 · 진행 현황 요약) 중 하나를 고르면
-///   앱의 기존 로직이 실행한다. 기능에 없는 질문은 팀 업무 정보를 참고해 Gemini가 글로 답한다.
-/// - Gemini가 실패하면(한도 초과·네트워크 등) 낱말 규칙으로 대신 답한다.
-/// - 팀원 개인 일정은 Gemini에 보내지 않는다.
+/// 23 AI 도우미 (피그마 23)
+/// - 빠른 버튼: Gemini 없이 바로 실행
+/// - 직접 입력: Gemini가 앱 기능(Function Calling)을 고르거나 글로 답한다
+/// - Gemini가 실패하면 낱말 규칙으로 답한다. 팀원 개인 일정은 보내지 않는다.
 class AiAssistantScreen extends StatefulWidget {
   const AiAssistantScreen({super.key, this.ask});
 
@@ -106,7 +99,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
   final _gemini = GeminiService();
 
-  /// 이 문장들은 뜻이 분명해서 Gemini 없이 바로 실행한다 (띄어쓰기·문장부호 무시, 완전히 같을 때만)
+  /// 뜻이 분명한 문장은 Gemini 없이 바로 실행
   static const _exactActions = <String, String>{
     '다음주에다같이되는시간으로회의잡아줘': 'find_meeting_slots',
     '회의잡아줘': 'find_meeting_slots',
@@ -119,10 +112,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     '담당자추천해줘': 'ask_task_title',
   };
 
-  /// 같은 질문 + 같은 팀 정보면 Gemini를 다시 부르지 않고 저장한 답을 쓴다 (앱을 끄면 사라짐)
+  /// 같은 질문 + 같은 팀 정보면 저장한 답을 쓴다
   static final Map<String, AssistantReply> _cache = {};
 
-  /// 크레딧 부족처럼 다시 해도 안 되는 오류가 나면, 앱을 다시 켤 때까지 Gemini를 부르지 않는다
+  /// 다시 해도 안 되는 오류가 나면 앱을 다시 켤 때까지 Gemini를 안 부른다
   static String? _aiDownReason;
 
   /// 띄어쓰기·문장부호를 지운 글 (같은 문장인지 비교용)
@@ -152,8 +145,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     super.dispose();
   }
 
-  /// 다른 화면에서 받은 요청을 대화에 넣는다.
-  /// initState·didUpdateWidget 바로 뒤에 화면이 다시 그려지므로 setState 없이 넣는다.
+  /// 다른 화면에서 받은 요청을 대화에 넣는다
   void _handleAsk(String? ask) {
     if (ask != 'meeting') return;
     const text = '다음 주에 다 같이 되는 시간으로 회의 잡아줘';
@@ -188,8 +180,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Future<void> _send(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty || _thinking) return;
-    // Gemini에 보낼 최근 대화 (방금 쓴 말 제외)
-    // 카드 답도 무엇을 보여줬는지 한 줄로 넣어서 "그럼 그 업무는?" 같은 이어지는 질문을 알아듣게 한다
+    // Gemini에 보낼 최근 대화 (카드 답도 한 줄로 넣음)
     final history = [
       for (final m in _messages)
         if (m.kind != _Kind.loading)
@@ -233,15 +224,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _Kind.assignee =>
       '[담당자 추천 카드: 업무 "${m.taskTitle}"는 '
           '${TeamStore.memberName(m.recommendation?.uid ?? '')}님 추천]',
-    // 긴 질문은 Gemini에 보내지 않았으니 기록에도 통째로 넣지 않는다 (크레딧·엉뚱한 답 방지)
+    // 긴 질문은 기록에 넣지 않는다
     _ when m.fromUser && m.text.length > _maxQuestionLength =>
       '(긴 질문, 하나씩 물어 달라고 안내함)',
     _ => m.text,
   };
 
-  /// 직접 입력에 대한 답 만들기
-  /// 1) 뜻이 분명한 정해진 문장 → 바로 실행  2) 같은 질문을 했으면 저장한 답
-  /// 3) Gemini에게 묻기  4) 실패하면 낱말 규칙
+  /// 직접 입력 답 만들기: 정해진 문장 → 저장한 답 → Gemini → 낱말 규칙
   Future<_Message> _reply(
     String text,
     List<({bool fromUser, String text})> recent,
@@ -255,8 +244,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final key = _normalize(text);
     final exact = _exactActions[key];
 
-    // 바로 전에 "어떤 업무의 담당자를 추천할까요?"라고 물었으면, 이번 말을 업무 이름으로 본다
-    // (다른 기능을 부탁하는 말이나 질문이면 평소처럼 처리한다)
+    // 바로 전에 업무 이름을 물었으면 이번 말을 업무 이름으로 본다
     if (_awaitingTaskTitle) {
       _awaitingTaskTitle = false;
       final title = _quotedTitle(text) ?? text.trim();
@@ -315,8 +303,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     return _Message.ai(_askTaskTitle);
   }
 
-  /// 업무 하나의 담당자 추천 (10 업무 화면 "AI 추천 받기"와 같은 방식)
-  /// Gemini가 필요한 역할과 난이도를 보고 → 계산식(recommendAssignee)이 담당자를 고른다.
+  /// 업무 하나의 담당자 추천 (10과 같은 방식)
   Future<_Message> _assigneeMessage(String title, String description) async {
     final members = TeamStore.members.value;
     final roleOptions = {for (final m in members) ...m.preferredRoles}.toList();
@@ -349,7 +336,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
   static const _levels = {1: '쉬움', 2: '보통', 3: '어려움'};
 
-  /// 같은 이름의 업무가 이미 있으면 그 업무는 빼고 센다 (자기 자신 때문에 업무량이 늘지 않게)
+  /// 같은 이름의 업무는 빼고 센다
   List<Task> _tasksExcept(String title) {
     final key = _normalize(title);
     return TeamStore.tasks.value.where((t) => _normalize(t.title) != key).toList();
@@ -406,9 +393,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     );
   }
 
-  /// Gemini에 보낼 팀 정보
-  /// 사용자가 물을 만한 것(내 업무, 마감, 팀원 업무, AI 점수, 피드백, 팀 일정)에 답할 수 있게 담는다.
-  /// 팀원 개인 일정·시간표는 보내지 않는다 (팀 일정만).
+  /// Gemini에 보낼 팀 정보 (팀원 개인 일정은 보내지 않음)
   String _teamContext() {
     final today = dateOnly(TeamStore.today);
     final team = TeamStore.team.value;
@@ -421,7 +406,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       return one.length > n ? '${one.substring(0, n)}…' : one;
     }
 
-    // 숫자는 화면(08, 16~19)과 같은 함수로 앱이 계산해서 넣는다 (Gemini가 직접 세면 틀릴 수 있다)
+    // 숫자는 화면과 같은 함수로 앱이 계산해서 넣는다
     final now = TeamStore.now;
     final evaluations = TeamStore.evaluations.value;
     final progress = teamProgress(tasks);
@@ -470,7 +455,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
     final sorted = [...tasks]..sort((a, b) => a.dueAt.compareTo(b.dueAt));
     for (final t in sorted.take(40)) {
-      // 완료: 완료일과 기한 내/지연 · 남은 업무: D-day 또는 며칠 지났는지 (17 화면과 같은 계산)
+      // 완료 업무는 기한 내/지연, 남은 업무는 D-day
       final String state;
       if (t.isDone) {
         final c = t.completedAt;
@@ -496,7 +481,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         if (t.requiredRoles.isNotEmpty) '필요 역할 ${t.requiredRoles.join(', ')}',
         subs.isEmpty ? '과제물 없음' : '과제물 v${subs.last.version}',
         if (ev != null) 'AI 평가 ${ev.totalScore}점',
-        // 내 업무만 AI 평가 요약 한 줄 ("내 보고서 뭐 고쳐야 돼?"용, 길어지지 않게)
+        // 내 업무의 AI 평가 요약 한 줄
         if (ev != null && t.assigneeId == me && ev.summaryLines.isNotEmpty)
           'AI 평가 요약: ${cut(ev.summaryLines.first, 60)}',
         if (open > 0) '미해결 피드백 $open건',
@@ -533,9 +518,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
   /// 요청 글을 보고 답 만들기 (빠른 버튼 · Gemini 실패 시 쓰는 낱말 규칙)
   _Message _answer(String text, {String? aiFailedReason}) {
-    // "회의 취소해줘"처럼 바꾸거나 없애는 요청은 낱말만 보고 카드를 띄우면 틀린 답이 된다
+    // 바꾸거나 없애는 요청은 낱말만 보고 카드를 띄우지 않는다
     final isChange = _has(text, [
-      // "완료된 거 빼고 알려줘"처럼 조회 질문에도 들어가는 '빼', '말고'는 넣지 않는다
+      // 조회 질문에도 쓰이는 '빼', '말고'는 넣지 않는다
       '취소', '삭제', '지워', '바꿔', '변경', '수정', '옮겨', '미뤄',
     ]);
     // "그거 좀 바꿔줘"처럼 무엇을 바꿀지 모르면 먼저 되묻는다
@@ -559,7 +544,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             : '난이도는 보통으로 계산했어요.',
       );
     }
-    // "담당자 누구야?" 같은 조회 질문은 되묻지 않게 '누구', '누가'는 넣지 않는다
+    // 조회 질문에 쓰이는 '누구', '누가'는 넣지 않는다
     if (quoted == null && _has(text, ['담당자']) && _has(text, ['추천', '정해'])) {
       return _askTitleMessage();
     }
@@ -901,8 +886,7 @@ class _MeetingAnswer extends StatelessWidget {
   }
 }
 
-/// 진행 현황 요약 답: 진행률(막대) · 남은 업무 / 마감 준수율 / AI 평가 점수 / 남은 것
-/// / 마감 지난 업무(최대 3개) + "지표 자세히 보기"
+/// 진행 현황 요약 답 (진행률, 마감 준수율, AI 점수, 마감 지난 업무)
 class _SummaryAnswer extends StatelessWidget {
   const _SummaryAnswer();
 
@@ -1023,8 +1007,7 @@ class _SummaryAnswer extends StatelessWidget {
   }
 }
 
-/// 담당자 추천 답 ("새 업무 'API 연결' 누구한테 맡기면 좋을까?")
-/// 10 업무 화면 "AI 추천 받기"와 같은 계산. 실제로 맡기는 건 새 업무 화면에서 사람이 한다.
+/// 담당자 추천 답 (10과 같은 계산, 실제 지정은 사람이 함)
 class _AssigneeAnswer extends StatelessWidget {
   const _AssigneeAnswer({
     required this.title,
@@ -1089,10 +1072,7 @@ class _AssigneeAnswer extends StatelessWidget {
   }
 }
 
-/// 역할 추천 답 (빠른 버튼 "역할 추천")
-/// 1) 역할: 지금 담당자보다 선호 역할이 더 잘 맞는 팀원이 있는 업무 (최대 3개, 누르면 업무 상세)
-/// 2) 업무량: 팀원별 남은 업무량과 업무가 몰렸는지
-/// 저장된 AI 재분배 제안(24)이 있으면 그 제안을 먼저 보여준다. 실제 변경은 업무 화면에서 사람이 한다.
+/// 역할 추천 답: 역할이 더 맞는 팀원이 있는 업무 + 팀원별 업무량
 class _RoleAnswer extends StatelessWidget {
   const _RoleAnswer();
 
@@ -1184,7 +1164,7 @@ class _RoleAnswer extends StatelessWidget {
   }
 }
 
-/// 역할 추천 한 줄: · "업무" → 지금 A님 담당이에요. B님의 선호 역할(역할)과 더 잘 맞아요. (누르면 업무 상세)
+/// 역할 추천 한 줄 (누르면 업무 상세)
 class _RoleSuggestionRow extends StatelessWidget {
   const _RoleSuggestionRow({required this.suggestion});
 

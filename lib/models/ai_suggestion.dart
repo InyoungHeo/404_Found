@@ -25,9 +25,7 @@ class SuggestionChange {
   /// 제안 값 (화면 표시용 글자)
   final String after;
 
-  /// 승인하면 실제로 저장할 값 (글자로 저장).
-  /// - assigneeId: 팀원 uid (예: 'b')
-  /// - dueAt: 날짜 시각 (예: '2026-10-27T23:59:00')
+  /// 승인하면 저장할 값 (assigneeId, dueAt 등)
   final String? value;
 
   factory SuggestionChange.fromMap(Map<String, dynamic> map) {
@@ -49,9 +47,7 @@ class SuggestionChange {
       };
 }
 
-/// AI 제안 (Firestore: teams/{teamId}/aiSuggestions/{id})
-///
-/// 팀 홈 AI 제안 카드(08) → AI 제안 승인(24). 팀장만 승인할 수 있다.
+/// AI 제안 (08 카드 → 24 승인)
 class AiSuggestion {
   const AiSuggestion({
     required this.id,
@@ -69,7 +65,7 @@ class AiSuggestion {
   /// 대상 업무 id
   final String taskId;
 
-  /// 카드에 보일 한 줄 (예: 나에게 업무가 몰려 있어요. …를 팀원 B에게 넘길까요?)
+  /// 카드에 보일 한 줄
   final String summary;
 
   final List<SuggestionChange> changes;

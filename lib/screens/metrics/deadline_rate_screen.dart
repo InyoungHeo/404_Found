@@ -8,11 +8,7 @@ import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
 import 'metrics_widgets.dart';
 
-/// 17 팀원별 마감 준수율 (피그마 화면 17)
-///
-/// - 팀 전체 마감 준수율 (요약 한 줄)
-/// - 팀원 카드 (낮은 순): 이름 / 기한 내 N ÷ 완료 N (+ 지연 N) / 퍼센트 / 막대 / 늦은 업무
-/// - 계산식 안내
+/// 17 팀원별 마감 준수율 (피그마 17)
 class DeadlineRateScreen extends StatelessWidget {
   const DeadlineRateScreen({super.key});
 
