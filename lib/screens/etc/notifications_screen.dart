@@ -17,8 +17,6 @@ import '../../widgets/widgets.dart';
 /// - 안 읽은 알림은 흰 카드 + 빨간 점. 누르면 읽음이 되고 관련 화면으로 간다.
 /// - 위쪽 "모두 읽음"
 /// 종류별 아이콘: 마감·AI 평가 = 남색 반짝이, 변경 = 화살표, 피드백 = 말풍선, 지연 = 시계, 기준 = 조절
-///
-/// TODO(Firebase 연결 후): 알림은 Cloud Function이 마감·변경을 보고 만들어 보낸다 (단계별 리마인드).
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 

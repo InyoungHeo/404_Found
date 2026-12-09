@@ -666,7 +666,7 @@ class GeminiService {
         page: page > 0 ? page : null,
         note: finalNote,
         // 근거 확인 필요: 항목 누락, 근거 없음(확인 불가), 같은 근거 3번 이상
-        // TODO: 인용문이 PDF 원문과 90% 이상 일치하는지 검사 (PDF 글자 추출 기능 추가 후)
+        // 향후 개선: 인용문이 PDF 원문과 90% 이상 일치하는지 검사 (PDF 글자 추출 기능 추가 후)
         needsCheck: d.missing ||
             evidence.isEmpty ||
             (evidenceCount[evidence] ?? 0) >= 3,

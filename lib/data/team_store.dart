@@ -29,8 +29,7 @@ import 'temp_store.dart';
 /// - 업무별 Firestore 실시간 구독: 피드백 댓글(comments), 과제물(submissions), AI 평가(evaluations)
 ///   (과제물 PDF 파일 자체는 Firebase Storage)
 /// - 팀 게시판 글(posts) 실시간 구독, 글별 댓글은 27-2 화면이 열려 있을 때만 구독
-/// - 아직 앱 메모리(예시 데이터 스위치에 따라 빈 값): 평가 기준·AI 제안·앱 안 알림
-///   TODO(Firebase 연결 후): 위 항목도 Firestore 구독으로 바꾼다. 화면 파일은 고치지 않아도 된다.
+/// - 앱 메모리에만 두는 것(예시 데이터 스위치에 따라 빈 값): 평가 기준(13, 사용 안 함)·AI 제안(24)
 class TeamStore {
   TeamStore._();
 

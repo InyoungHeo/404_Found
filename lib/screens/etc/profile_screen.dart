@@ -22,8 +22,6 @@ import '../../utils/error_message.dart';
 /// - 설정: 일정 내용 공개 / 마감 리마인드 / 팀 변경·피드백 알림
 /// - 지금 팀 나가기(25-2, 팀원) 또는 팀 삭제(25-3, 팀장만) → 확인 창(25-4 · 25-5) → 03 팀 목록
 /// - 비밀번호 변경, 로그아웃, 회원 탈퇴
-///
-/// TODO(Firebase 연결 후): 내 일정·설정은 users/{uid}에서 읽고 저장 (로그아웃은 AuthService.signOut()으로 연결됨)
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -592,47 +590,10 @@ class _AccountCard extends StatelessWidget {
     }
   }
 
-  Future<void> _withdraw(BuildContext context) async {
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
-      ),
-      builder: (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.screenH, 20, AppSpacing.screenH, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('정말 탈퇴할까요?', style: AppTextStyles.heading16),
-              const SizedBox(height: 4),
-              Text('내 정보와 개인 일정이 모두 지워져요. 팀 업무 기록은 남아요.',
-                  style: AppTextStyles.caption13Medium.copyWith(color: AppColors.textSecondary)),
-              const SizedBox(height: 16),
-              AppButton(
-                label: '탈퇴',
-                style: AppButtonStyle.danger,
-                expand: true,
-                onPressed: () => Navigator.of(sheet).pop(true),
-              ),
-              const SizedBox(height: 8),
-              AppButton(
-                label: '취소',
-                style: AppButtonStyle.tonal,
-                expand: true,
-                onPressed: () => Navigator.of(sheet).pop(false),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (ok == true && context.mounted) {
-      // TODO(Firebase 연결 후): 계정 삭제 (FirebaseAuth currentUser.delete())
-      _snack(context, '회원 탈퇴는 Firebase 연결 후에 동작해요');
-    }
+  // 회원 탈퇴는 아직 지원하지 않는다 → 확인 창 없이 바로 안내만 띄운다.
+  // (만들 때: FirebaseAuth currentUser.delete() + users/{uid} 정리)
+  void _withdraw(BuildContext context) {
+    _snack(context, '회원 탈퇴는 아직 지원하지 않아요. 내 정보는 그대로 남아 있어요.');
   }
 
   @override
@@ -656,7 +617,7 @@ class _AccountCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
           child: Column(
             children: [
-              link('비밀번호 변경', () => _snack(context, '비밀번호 변경은 Firebase 연결 후에 동작해요')),
+              link('비밀번호 변경', () => _snack(context, 'Google 계정으로 로그인해서 비밀번호는 Google 계정 설정에서 바꿀 수 있어요')),
               const Divider(height: 1, color: AppColors.border),
               // 진짜 로그아웃: Firebase·Google 로그아웃 + 앱 메모리 비우기 → 01 로그인 화면
               // (Firestore에 저장된 내 정보·팀은 그대로 남는다)

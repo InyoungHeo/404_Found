@@ -139,7 +139,7 @@ class NotificationService {
       // firebase_messaging 17부터 getToken·onTokenRefresh는 "옛 방식" 표시(deprecated)가 붙었지만 지금도 동작한다.
       // 새 방식(register·onRegistered)은 토큰 대신 설치 ID(FID)를 주고, AndroidManifest 설정과
       // Cloud Function 보내는 방식까지 같이 바꿔야 해서 마감 전에는 옛 방식을 그대로 쓴다.
-      // TODO(마감 후): register()·onRegistered로 바꾸고 함수도 FID로 보내게 수정
+      // 향후 개선: register()·onRegistered로 바꾸고 함수도 FID로 보내게 수정
       // ignore: deprecated_member_use
       final token = await _messaging.getToken();
 
