@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// 네모 체크박스 (회원가입 약관 동의 등).
-///
-/// 사용 예: `AppCheckbox(value: _agree, onChanged: (v) => setState(() => _agree = v))`
+/// 네모 체크박스
 class AppCheckbox extends StatelessWidget {
   const AppCheckbox({
     super.key,

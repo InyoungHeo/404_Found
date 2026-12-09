@@ -11,13 +11,7 @@ import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
 
-/// 11 업무 상세 (피그마 화면 11)
-///
-/// - 위쪽 "수정" → 10 업무 수정, "···" → 업무 삭제
-/// - 담당자는 보기만 한다. 바꾸려면 위쪽 "수정" → 10 업무 수정에서 (AI 추천도 거기서)
-/// - 마감 (요일 · 시각 · D-day), 설명 · 요구사항
-/// - 과제물 줄 → 12 과제물
-/// 상태 선택 바는 없다 (완료는 09 업무 목록의 동그라미로).
+/// 11 업무 상세 (피그마 11). 담당자는 보기만 하고, 수정은 10에서 한다.
 class TaskDetailScreen extends StatelessWidget {
   const TaskDetailScreen({super.key, required this.taskId});
 

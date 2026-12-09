@@ -1,13 +1,7 @@
-/// 평가지표 계산 규칙 (16~19).
-///
-/// 팀이 가장 중요하게 보는 기능이라, 화면에 보이는 지표는 모두 여기서 계산한다.
-/// - 마감 준수율 = 기한 안에 끝낸 업무 ÷ (완료한 업무 + 마감이 지났는데 아직 안 끝낸 업무)
-///   (마감 전인 업무는 빼고, 지연 중인 업무는 미준수로 센다)
-/// - AI 평가 점수 = 업무별 "최신" 평가 점수의 평균 (평가 안 받은 업무는 빼고)
-/// - 종합 점수 = (마감 준수율 + AI 평가 점수) ÷ 2, 소수 첫째 자리.
-///   평가받은 업무가 없으면 마감 준수율만, 마감 준수율을 셀 업무가 없으면 AI 점수만 쓴다.
-/// - 팀 종합 = (팀 마감 준수율 + 팀 AI 평균) ÷ 2 (팀원 종합의 평균과는 다를 수 있다)
-/// 테스트: test/metrics_logic_test.dart
+/// 평가지표 계산 (16~19).
+/// - 마감 준수율 = 기한 안에 끝낸 업무 ÷ (완료 + 마감 지난 미완료)
+/// - AI 평가 점수 = 업무별 최신 점수의 평균
+/// - 종합 점수 = (마감 준수율 + AI 점수) ÷ 2 (한쪽이 없으면 있는 값만)
 library;
 
 import '../models/models.dart';
@@ -41,8 +35,7 @@ class DeadlineRate {
   int? get percent => counted == 0 ? null : (onTime / counted * 100).round();
 }
 
-/// 업무 목록의 마감 준수율 (팀 전체)
-/// now: 지금 시각 (마감이 지났는지 볼 때 쓴다. 화면에서는 TeamStore.now)
+/// 마감 준수율 (팀 전체)
 DeadlineRate deadlineRate(Iterable<Task> tasks, DateTime now) {
   final done = tasks.where((t) => t.isDone).toList();
   final overdue = tasks.where((t) => t.isOverdue(now)).length;
@@ -53,7 +46,7 @@ DeadlineRate deadlineRate(Iterable<Task> tasks, DateTime now) {
 DeadlineRate memberDeadlineRate(List<Task> tasks, String uid, DateTime now) =>
     deadlineRate(tasks.where((t) => t.assigneeId == uid), now);
 
-/// 화면에 보여줄 계산식 (예: 기한 내 3 ÷ 완료 4, 기한 내 3 ÷ (완료 4 + 지연 1))
+/// 화면에 보여 줄 계산식 (예: 기한 내 3 ÷ 완료 4)
 String deadlineFormula(DeadlineRate d) => d.overdue == 0
     ? '기한 내 ${d.onTime} ÷ 완료 ${d.done}'
     : '기한 내 ${d.onTime} ÷ (완료 ${d.done} + 지연 ${d.overdue})';
@@ -136,8 +129,7 @@ int? averageScore(List<TaskScore> scores) {
 
 // ───────────── 종합 점수 (19) ─────────────
 
-/// 종합 점수 = (마감 준수율 + AI 평가 점수) ÷ 2, 소수 첫째 자리.
-/// 둘 중 하나만 있으면 있는 것만, 둘 다 없으면 null.
+/// 종합 점수 = (마감 준수율 + AI 점수) ÷ 2. 하나만 있으면 그 값, 둘 다 없으면 null
 double? overallScore(int? deadlinePercent, int? aiScore) {
   if (deadlinePercent == null && aiScore == null) return null;
   if (aiScore == null) return deadlinePercent!.toDouble();

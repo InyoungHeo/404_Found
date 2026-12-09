@@ -5,17 +5,7 @@ import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import 'ai_mark.dart';
 
-/// AI 제안 카드 (피그마 AI Suggestion 컴포넌트).
-///
-/// 팀 홈 아래쪽 "나에게 업무가 몰려 있어요…" 카드처럼,
-/// 누르면 AI 제안 승인(24) 화면으로 넘어가는 곳에 쓴다.
-/// 사용 예:
-/// ```dart
-/// AiSuggestionCard(
-///   text: '나에게 업무가 몰려 있어요. [자료 조사 정리]를 팀원 B에게 넘길까요?',
-///   onTap: () => context.push('/ai/suggestion'),
-/// )
-/// ```
+/// AI 제안 카드 (누르면 24 AI 제안 승인)
 class AiSuggestionCard extends StatelessWidget {
   const AiSuggestionCard({
     super.key,

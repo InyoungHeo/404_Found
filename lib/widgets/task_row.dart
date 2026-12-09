@@ -4,23 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 
-/// 업무 한 줄 (피그마 Task Row 컴포넌트, 높이 64).
-///
-/// 왼쪽 동그라미를 누르면 완료 ↔ 할 일로 바뀌고,
-/// 줄의 나머지 부분을 누르면 업무 상세로 간다.
-///
-/// 사용 예:
-/// ```dart
-/// TaskRow(
-///   title: '자료 조사 정리',
-///   subtitle: '담당 나 · 과제물 없음',
-///   dueLabel: 'D-1',
-///   done: task.isDone,
-///   onToggle: () => _toggle(task),
-///   onTap: () => context.push('/tasks/${task.id}'),
-///   canToggle: task.assigneeId == TeamStore.myUid, // 담당자 본인만 완료 체크
-/// )
-/// ```
+/// 업무 한 줄. 동그라미를 누르면 완료 ↔ 할 일, 나머지를 누르면 업무 상세
 class TaskRow extends StatelessWidget {
   const TaskRow({
     super.key,
@@ -50,8 +34,7 @@ class TaskRow extends StatelessWidget {
   /// 줄을 눌렀을 때
   final VoidCallback? onTap;
 
-  /// 완료 체크를 할 수 있는 줄인지 (false면 동그라미를 흐리게 — 담당자가 아닌 업무)
-  /// 흐려도 누를 수는 있어서, 화면이 onToggle에서 "담당자만 완료할 수 있어요" 안내를 띄운다.
+  /// 완료 체크를 할 수 있는지 (false면 동그라미를 흐리게)
   final bool canToggle;
 
   @override

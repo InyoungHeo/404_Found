@@ -15,9 +15,7 @@ enum AppAvatarSize {
   large,
 }
 
-/// 이름 첫 글자를 보여 주는 동그란 아바타.
-///
-/// 사용 예: `AppAvatar('나')`, `AppAvatar('B', size: AppAvatarSize.medium)`
+/// 이름 첫 글자 아바타 (예: AppAvatar('나'))
 class AppAvatar extends StatelessWidget {
   const AppAvatar(this.label, {super.key, this.size = AppAvatarSize.small});
 

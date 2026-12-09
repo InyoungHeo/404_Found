@@ -21,7 +21,7 @@ enum NotificationType {
   criteria,
 }
 
-/// 알림 (Firestore: users/{uid}/notifications/{id})
+/// 알림 (users/{uid}/notifications)
 class AppNotification {
   const AppNotification({
     required this.id,
@@ -47,10 +47,10 @@ class AppNotification {
   /// 눌렀을 때 갈 화면 주소 (Routes 값)
   final String? link;
 
-  /// 어느 팀 알림인지 (담당자·마감 변경 알림). 다른 팀을 보고 있을 때 눌러도 그 팀을 열고 이동한다.
+  /// 어느 팀 알림인지 (눌렀을 때 그 팀을 열고 이동)
   final String? teamId;
 
-  /// 어느 업무 알림인지 (마감·지연 알림은 서버가 저장). link가 없는 옛 알림도 이걸로 업무 상세를 연다.
+  /// 어느 업무 알림인지 (눌렀을 때 업무 상세로 이동)
   final String? taskId;
 
   /// 읽었는지

@@ -3,13 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/task.dart';
 
-/// 팀 업무 Firestore 연결 (09 업무 목록, 10 새 업무·수정, 11 업무 상세).
-///
-/// Firestore 구조
-/// ```
-/// teams/{teamId}/tasks/{taskId}   업무 하나 (title, description, assigneeId, dueAt, status, completedAt, reminders, createdBy, createdAt, difficulty, requiredRoles)
-/// ```
-/// 화면은 이 서비스를 직접 부르지 않고 TeamStore(addTask·updateTask·deleteTask·toggleDone)를 통해 쓴다.
+/// 팀 업무 (teams/{teamId}/tasks)
 class TaskService {
   TaskService._();
 
@@ -21,8 +15,7 @@ class TaskService {
     return _db.collection('teams').doc(teamId).collection('tasks');
   }
 
-  /// 업무 추가 (10 "저장") — 문서 id는 앱에서 만든 업무 id를 그대로 쓴다.
-  /// 만든 사람은 로그인한 나, 만든 시각은 서버 시각으로 적는다.
+  /// 업무 추가
   static Future<void> createTask({
     required String teamId,
     required Task task,
@@ -40,8 +33,7 @@ class TaskService {
     });
   }
 
-  /// 업무 수정 (10 수정, 11 담당자 변경, 09 완료 체크)
-  /// 만든 사람·만든 시각은 그대로 두고 바뀔 수 있는 칸만 덮어쓴다.
+  /// 업무 수정 (만든 사람·시각은 그대로)
   static Future<void> updateTask({
     required String teamId,
     required Task task,
@@ -60,10 +52,7 @@ class TaskService {
     });
   }
 
-  /// 업무 삭제 (11 ··· 메뉴)
-  /// 앱은 업무 문서만 지운다. 그 아래 댓글·과제물(Storage PDF 포함)·AI 평가 결과는
-  /// 서버(functions/index.js의 cleanupDeletedTask)가 자동으로 정리한다.
-  /// (과제물은 올린 사람만 지울 수 있어서, 다른 팀원 파일은 앱에서 못 지우기 때문)
+  /// 업무 삭제. 하위 데이터와 PDF는 서버(cleanupDeletedTask)가 정리한다.
   static Future<void> deleteTask({
     required String teamId,
     required String taskId,
@@ -71,8 +60,7 @@ class TaskService {
     await _tasks(teamId).doc(taskId).delete();
   }
 
-  /// 그 팀의 업무 목록을 실시간으로 받는다 (마감이 가까운 순서).
-  /// 누가 업무를 추가·수정·삭제·완료하면 바로 새 목록이 다시 들어온다.
+  /// 업무 실시간 구독 (마감 순)
   static Stream<List<Task>> watchTasks(String teamId) {
     return _tasks(teamId).snapshots().map((snapshot) {
       final tasks = snapshot.docs

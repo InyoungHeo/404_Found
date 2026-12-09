@@ -9,13 +9,7 @@ import '../../widgets/widgets.dart';
 import 'board_widgets.dart';
 import 'post_form_sheet.dart';
 
-/// 27 팀 게시판 (피그마 화면 27, 홈 탭 안 — 하단 탭이 보인다)
-///
-/// 08 팀 홈 "팀 게시판 · 전체 보기"로 들어온다.
-/// - 말머리 필터: 전체 · 이슈 · 공지
-/// - 글 목록 (최신 글이 위) → 누르면 27-2 글 상세
-/// - 아래 "글쓰기" → 27-1 글쓰기 바텀시트
-/// 글은 Firestore teams/{teamId}/posts에서 실시간으로 받는다 (TeamStore.posts).
+/// 27 팀 게시판 (피그마 27). 말머리 필터, 글 목록, 글쓰기
 class BoardScreen extends StatefulWidget {
   const BoardScreen({super.key});
 

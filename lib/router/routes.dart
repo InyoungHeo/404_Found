@@ -1,9 +1,5 @@
-/// 화면 주소 모음.
-///
-/// 화면을 옮길 때 주소 글자를 직접 쓰지 말고 여기 값을 쓴다.
-/// 예: `context.push(Routes.taskDetail(task.id))`, `context.go(Routes.home)`
-///
-/// 괄호 안 숫자는 피그마 화면 번호다.
+/// 화면 주소 모음 (괄호 숫자 = 피그마 번호).
+/// 예: context.push(Routes.taskDetail(task.id))
 class Routes {
   Routes._();
 
@@ -32,7 +28,7 @@ class Routes {
   /// 20 일정 탭을 그 날짜가 선택된 채로 연다 (예: AI가 잡은 회의 날짜)
   static String scheduleOn(DateTime date) => '/schedule?date=${_ymd(date)}';
 
-  /// 23 AI 도우미 탭을 열면서 바로 물어본다. ask: 'meeting'(회의 잡기)
+  /// 23 AI 도우미를 열면서 바로 물어보기 (ask: 'meeting')
   static String aiAsk(String ask) => '/ai?ask=$ask';
 
   // ── 2. 업무 · 과제 평가 ──
@@ -46,10 +42,10 @@ class Routes {
   // 14 AI 평가 중. version = 평가할 과제물 버전 (없으면 최신)
   static String evaluate(String taskId, {int? version}) =>
       version == null ? '/tasks/$taskId/evaluate' : '/tasks/$taskId/evaluate?v=$version';
-  // 15 AI 평가 결과. version을 주면 그 과제물 버전의 평가를, 없으면 최신 평가를 보여 준다.
+  // 15 AI 평가 결과 (version이 없으면 최신)
   static String evaluationResult(String taskId, {int? version}) =>
       version == null ? '/tasks/$taskId/result' : '/tasks/$taskId/result?v=$version';
-  // 15-1 AI 평가 상세보기 (주요 개선사항: 수정할 부분 · 문제점 · 개선 방향)
+  // 15-1 AI 평가 상세보기
   static String evaluationDetail(String taskId, {int? version}) =>
       version == null ? '/tasks/$taskId/result-detail' : '/tasks/$taskId/result-detail?v=$version';
 

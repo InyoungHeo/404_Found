@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 
-/// 간격·모서리 둥글기·그림자 값.
-///
-/// 피그마 화면에서 자주 쓰인 값을 모아 둔 것이다.
-/// 화면마다 숫자를 직접 쓰지 말고 여기 값을 쓰면 앱 전체 느낌이 맞춰진다.
+/// 간격·모서리·그림자 값
 class AppSpacing {
   AppSpacing._();
 

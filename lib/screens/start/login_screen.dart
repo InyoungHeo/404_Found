@@ -44,9 +44,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (_emailError != null || _passwordError != null) return;
 
-    // 이메일·비밀번호 로그인은 화면만 있다 (시연은 Google 로그인으로 하기로 정함).
-    // 전에는 로그인 없이 03으로 넘어가서 팀 만들기 등이 실패했다 → 이동하지 않고 안내만 한다.
-    // 향후 개선: 이메일 로그인을 만들면 FirebaseAuth.signInWithEmailAndPassword로 연결
+    // 이메일 로그인은 화면만 있고 Google 로그인만 지원한다
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('지금은 Google 로그인만 지원해요. 아래 "Google로 로그인하기"를 눌러 주세요.')),
     );
@@ -170,8 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   AuthBottomLink(
                     question: '계정이 없나요?',
                     action: '회원가입',
-                    // 가입도 Google 로그인으로 한다. 처음 로그인한 사람은 자동으로 02 프로필 설정으로 간다.
-                    // (전에는 로그인 없이 02로 가서 "프로필 등록에 실패했어요"가 떴다)
+                    // 가입도 Google 로그인으로 (처음이면 02 프로필 설정으로)
                     onTap: _signInWithGoogle,
                   ),
                 ],

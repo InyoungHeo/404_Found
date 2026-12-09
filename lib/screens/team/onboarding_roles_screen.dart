@@ -10,26 +10,16 @@ import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
 import 'onboarding_widgets.dart';
 
-/// 06 온보딩 · 선호 역할 / 06-1 팀 참여 · 이 팀에서 맡을 역할 (피그마 화면 06, 06-1)
-///
-/// 한 화면으로 두 가지 경우를 처리한다.
-/// - teamId가 없으면 **06 온보딩**: 회원가입 직후 한 번. 고른 역할이 내 기본 선호 역할이 된다.
-/// - teamId가 있으면 **06-1 팀 역할 확인**: 팀을 만들거나(04) 참여할 때(05)마다.
-///   지난번에 고른 역할이 미리 체크되어 있고, 고른 역할은 이 팀에서만 쓴다.
-///   내 일정을 아직 입력하지 않았으면 07로, 입력했으면 08 팀 홈으로 간다.
-///
-/// 마이페이지(25)의 "선호 역할 수정"에서도 06을 연다.
-///
-/// 저장 위치: 06 → users/{uid}.preferredRoles (TeamService.saveMyDefaultRoles),
-///          06-1 → teams/{teamId}/members/{uid}.preferredRoles (TeamService.saveTeamRoles)
-/// 06-1에서 처음 고른 역할은 기본 선호 역할(users)로도 저장한다.
+/// 06 선호 역할 / 06-1 이 팀에서 맡을 역할 (피그마 06, 06-1)
+/// - teamId가 없으면 06: 기본 선호 역할 (users/{uid})
+/// - teamId가 있으면 06-1: 이 팀에서만 쓰는 역할 (members/{uid})
 class OnboardingRolesScreen extends StatefulWidget {
   const OnboardingRolesScreen({super.key, this.teamId, this.editMode = false});
 
   /// 06-1일 때 역할을 정할 팀 id (06 온보딩이면 null)
   final String? teamId;
 
-  /// true: 25 마이페이지 "선호 역할 수정"으로 들어온 경우 — 저장하면 마이페이지로 돌아간다
+  /// true: 25에서 수정하러 들어온 경우
   final bool editMode;
 
   /// 역할 묶음 (피그마 06과 같은 순서)
@@ -48,8 +38,7 @@ class OnboardingRolesScreen extends StatefulWidget {
 class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
   bool get _isTeamMode => widget.teamId != null;
 
-  // 06-1: 이 팀에서 이미 고른 역할이 있으면 그것, 없으면 내 기본 선호 역할을 미리 체크
-  // 06: 내 기본 선호 역할 (마이페이지에서 수정할 때 그대로 보이게)
+  // 06-1은 이 팀 역할, 없으면 기본 선호 역할을 미리 체크
   late final Set<String> _selected = {
     ...(_isTeamMode
         ? (TempStore.teamRoles[widget.teamId] ?? TempStore.myRoles.value)
@@ -89,7 +78,7 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
         TeamService.saveMyDefaultRoles(_selected.toList()),
       ); // Firestore users에도 저장
     }
-    // 방금 만들거나 참여한 팀을 "지금 보는 팀"으로 정한다 (08 팀 홈에 이 팀이 보이게)
+    // 방금 만들거나 참여한 팀을 지금 보는 팀으로
     final team = TempStore.teamById(widget.teamId!);
     if (team != null) TeamStore.openTeam(team);
 
@@ -101,7 +90,7 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
     }
   }
 
-  /// Firestore 저장은 화면을 기다리게 하지 않고 뒤에서 한다. 실패하면 안내만 띄운다.
+  /// 저장은 뒤에서 하고, 실패하면 안내만 띄운다
   void _saveInBackground(Future<void> save) {
     final messenger = ScaffoldMessenger.of(context);
     save.catchError((Object e) {
@@ -134,7 +123,7 @@ class _OnboardingRolesScreenState extends State<OnboardingRolesScreen> {
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
               children: [
                 OnboardingTitle(
-                  // 06-1: 팀 이름 · 역할 확인 / 06 온보딩: 1 / 2 · 선택 / 25에서 수정: 숨김
+                  // 06-1: 팀 이름 / 06: 1 / 2 · 선택 / 25에서 수정: 숨김
                   stepLabel: _isTeamMode
                       ? '$teamName · 역할 확인'
                       : (widget.editMode ? null : '1 / 2 · 선택'),

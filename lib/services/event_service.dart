@@ -3,14 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/event.dart';
 
-/// 팀 일정 Firestore 연결 (20 일정 달력, 21 일정 상세, 22 일정 추가·수정, 23 AI 도우미 회의 추가).
-///
-/// Firestore 구조
-/// ```
-/// teams/{teamId}/events/{eventId}   일정 하나 (title, type, ownerId, startAt, endAt, allDay, repeat, isPublic, location, memo, createdBy)
-/// ```
-/// - type이 team이면 팀 일정, personal이면 22에서 추가한 개인 일정이다.
-/// - 07에서 칠한 내 시간표·시험기간은 여기 저장하지 않는다 (B단계에서 따로 저장).
+/// 팀 일정 (teams/{teamId}/events). 07 시간표는 여기 저장하지 않는다.
 class EventService {
   EventService._();
 
@@ -22,8 +15,7 @@ class EventService {
     return _db.collection('teams').doc(teamId).collection('events');
   }
 
-  /// 일정 추가 (22 "저장", 23 "팀 일정으로 추가")
-  /// 문서 id는 앱에서 만든 일정 id를 그대로 쓴다.
+  /// 일정 추가
   static Future<void> createEvent({
     required String teamId,
     required Event event,
@@ -40,8 +32,7 @@ class EventService {
     });
   }
 
-  /// 일정 수정 (22 수정 모드 "저장")
-  /// 만든 사람·만든 시각은 그대로 두고 내용만 바꿈
+  /// 일정 수정 (만든 사람·시각은 그대로)
   static Future<void> updateEvent({
     required String teamId,
     required Event event,
@@ -58,8 +49,7 @@ class EventService {
     await _events(teamId).doc(eventId).delete();
   }
 
-  /// 그 팀의 일정 목록을 실시간으로 받는다.
-  /// 누가 일정을 추가·수정·삭제하면 바로 새 목록이 다시 들어온다. (시작 시각 순서)
+  /// 일정 실시간 구독 (시작 시각 순)
   static Stream<List<Event>> watchEvents(String teamId) {
     return _events(teamId).snapshots().map((snapshot) {
       final events = snapshot.docs

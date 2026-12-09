@@ -9,14 +9,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
 
-/// 24 AI 제안 승인 (피그마 화면 24)
-///
-/// 팀 홈(08)의 AI 제안 카드를 누르면 뒤 화면 위에 남색 막(50%) + 아래 바텀시트로 열린다.
-/// - "AI 제안 · 이렇게 바꿀까요?" → 표(업무 / 담당자 / 마감: 지금 → 제안)
-/// - 이유 목록
-/// - "승인하면 팀원 B에게 알림"
-/// - 취소(뒤로) / 고쳐서 적용(→ 10 업무 수정) / 승인(→ 업무 변경 후 08)
-/// 승인은 팀원 누구나 할 수 있다 (업무 담당자 변경과 같은 규칙).
+/// 24 AI 제안 승인 (피그마 24, 08 위 바텀시트). 승인은 팀원 누구나 할 수 있다.
 class AiSuggestionScreen extends StatelessWidget {
   const AiSuggestionScreen({super.key});
 

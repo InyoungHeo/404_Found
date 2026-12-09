@@ -12,13 +12,7 @@ import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 
-/// 20 일정 (피그마 화면 20, 하단 탭: 일정)
-///
-/// 디자인 결정(11/8): "바쁨"을 따로 두지 않고 모두 "일정"이다.
-/// - 팀 일정이 있는 날 = 칸 전체 연한 빨강 + 빨간 숫자
-/// - 개인·팀원 일정 = 숫자 아래 작은 점 (사람별 색, 최대 3개)
-/// - 고른 날짜 = 남색 동그라미
-/// 아래에는 고른 날의 일정 목록, 겹침 주의, "AI에게 모두 되는 시간 찾기"(→ 23)
+/// 20 일정 (피그마 20). 팀 일정은 빨간 칸, 개인 일정은 점, 고른 날은 남색 동그라미
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key, this.date});
 
@@ -39,7 +33,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     // 탭이 이미 열려 있는데 다른 날짜로 다시 들어온 경우
     final date = widget.date;
     if (date != null && date != oldWidget.date) {
-      // didUpdateWidget 뒤에는 화면이 다시 그려지므로 setState가 필요 없다
+      // didUpdateWidget 뒤에는 다시 그려지므로 setState가 필요 없다
       _selected = dateOnly(date);
       _month = DateTime(date.year, date.month);
     }
@@ -58,7 +52,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         final dayEvents = eventsOn(events, _selected);
         final teamEvents = dayEvents.where((e) => e.isTeamEvent).toList();
         final personal = dayEvents.where((e) => !e.isTeamEvent).toList();
-        // 고른 날 팀 일정과 겹치는 사람 (나 포함, 나는 "나") — 08 홈과 같은 규칙
+        // 고른 날 팀 일정과 겹치는 사람 (08과 같은 규칙)
         final overlapNames = {
           for (final t in teamEvents) ...TeamStore.overlapNames(t),
         }.toList();

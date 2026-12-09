@@ -16,15 +16,9 @@ import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
 
-/// 12 과제물 (피그마 화면 12, 12-1, 12-2)
-///
-/// 한 화면이 상태에 따라 세 가지 모양이 된다.
-/// - 12   올리기 전: 마감 줄 + 점선 업로드 카드 + "올리고 나면" 안내
-/// - 12-1 처음 올린 직후: "보고서.pdf를 올렸어요" + 게시물 + "AI 평가 받기" + 빈 피드백
-/// - 12-2 평가·피드백 있음: 버전 고르기(v2 · 최신 / v1) + 새 버전 올리기 + 게시물 + 피드백 댓글
-/// 12-1, 12-2에는 아래에 댓글 입력칸이 붙어 있다.
-/// 과제물 카드의 ··· 버튼 → 12-4 메뉴(PDF 내려받기 · 이 버전 삭제) → 12-5 삭제 확인
-/// (삭제는 내가 올린 과제물만, 내려받기는 팀원 누구나)
+/// 12 과제물 (피그마 12, 12-1~12-7)
+/// 올리기 전 / 처음 올린 직후 / 평가·피드백 있음 세 가지 모양.
+/// ··· 메뉴: 내려받기(누구나), 삭제(올린 사람만)
 class SubmissionScreen extends StatefulWidget {
   const SubmissionScreen({super.key, required this.taskId});
 
@@ -66,7 +60,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
   /// 과제물 올리기 / 새 버전 올리기: 휴대폰에서 PDF를 고른다
   Future<void> _upload() async {
     if (_uploading) return; // 올리는 중에 또 누르면 무시
-    // file_picker 12 이상: FilePicker.pickFile()로 한 개를 고르고, 내용은 readAsBytes()로 읽는다
+    // PDF 한 개 고르기
     PlatformFile? file;
     Uint8List? bytes;
     try {
@@ -74,8 +68,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
         type: FileType.custom,
         allowedExtensions: const ['pdf'],
       );
-      // 큰 파일은 읽기 전에 크기부터 막는다 (50MB처럼 큰 파일은 읽다가 실패해서 크기 안내가 안 나왔음)
-      // file_picker 12부터 size가 없어짐 → lengthSync()(고를 때 받은 크기), 없으면 length()(파일에서 확인)
+      // 큰 파일은 읽기 전에 크기부터 확인
       final size = file == null ? null : (file.lengthSync() ?? await file.length());
       if (size != null && size > GeminiService.maxPdfBytes) {
         final mb = (size / 1024 / 1024).toStringAsFixed(1);
@@ -99,7 +92,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
     }
     if (!mounted) return;
 
-    // Firebase Storage에 올리는 동안 진행 막대 창을 띄운다 (닫을 수 없음)
+    // 올리는 동안 진행 막대 창
     final first = TeamStore.submissionsOf(_taskId).isEmpty;
     final fileName = file.name;
     final progress = ValueNotifier<double>(0);
@@ -168,9 +161,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
     FocusScope.of(context).unfocus();
   }
 
-  /// 12-4 과제물 메뉴 (카드의 ··· 버튼)
-  /// - PDF 내려받기: 팀원 누구나
-  /// - 이 버전 삭제: 내가 올린 과제물일 때만 보인다
+  /// 12-4 과제물 메뉴 (삭제는 내가 올린 것만 보임)
   Future<void> _showSubmissionMenu(Submission submission) async {
     final mine = submission.uploadedBy == TeamStore.myUid;
     final action = await showModalBottomSheet<String>(
@@ -225,7 +216,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
     if (action == 'delete') await _confirmDelete(submission);
   }
 
-  /// PDF 내려받기: 이 기기에 없으면 Storage에서 받아 → 안드로이드 "저장 위치 고르기" 창으로 저장
+  /// PDF 내려받기 (안드로이드 저장 위치 고르기 창)
   Future<void> _downloadPdf(Submission submission) async {
     if (_downloading) return; // 내려받는 중에 또 누르면 무시
     _downloading = true;
@@ -256,7 +247,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
     }
   }
 
-  /// 12-5 삭제 확인 → 삭제 (그 버전의 AI 평가·PDF가 같이 지워지고 댓글은 남는다)
+  /// 12-5 삭제 확인 → 삭제
   Future<void> _confirmDelete(Submission submission) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -437,7 +428,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
           unresolved: unresolvedCount(comments),
           onTapComments: () => _commentFocus.requestFocus(),
           onMore: () => _showSubmissionMenu(selected),
-          // 미리보기·파일 줄을 눌러도 12-4 메뉴 (PDF 내려받기). 앱 안 PDF 보기는 나중에
+          // 미리보기를 눌러도 12-4 메뉴
           onOpenFile: () => _showSubmissionMenu(selected),
         ),
         const SizedBox(height: AppSpacing.section),
@@ -487,8 +478,7 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
   }
 }
 
-/// 댓글 묶음 하나 = 원래 댓글 + 답글들 (12-2 피드백 목록의 한 칸)
-/// deleted가 true면 원래 댓글은 지워졌고 답글만 남은 것 → "삭제된 댓글이에요"로 보인다.
+/// 댓글 묶음 = 원래 댓글 + 답글 (deleted면 "삭제된 댓글이에요")
 class _CommentThread {
   const _CommentThread(this.comment, this.replies, {this.deleted = false, this.at});
 
@@ -500,9 +490,7 @@ class _CommentThread {
   final DateTime? at;
 }
 
-/// 피드백 목록 만들기 (최신순)
-/// - 원래 댓글마다 답글을 붙인다 (답글은 오래된 것부터)
-/// - 원래 댓글이 지워진 답글은 원래 댓글 id별로 모아 "삭제된 댓글" 묶음으로 만든다
+/// 피드백 목록 만들기 (최신순, 답글은 오래된 순)
 List<_CommentThread> _commentThreads(
   List<FeedbackComment> comments,
   List<FeedbackComment> topLevel,
@@ -582,7 +570,7 @@ class _BeforeUpload extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text('아직 올린 과제물이 없어요', style: AppTextStyles.heading16),
                 const SizedBox(height: 6),
-                // 실제 제한(GeminiService.maxPdfBytes = 14MB)에서 바로 계산해서 문구와 제한이 어긋나지 않게
+                // 실제 제한(14MB)에서 바로 계산
                 Text('PDF 최대 ${GeminiService.maxPdfBytes ~/ (1024 * 1024)}MB',
                     style: AppTextStyles.caption12.copyWith(color: AppColors.textTertiary)),
                 const SizedBox(height: 20),
@@ -914,7 +902,7 @@ class _PostCard extends StatelessWidget {
                     onPressed: () => _startAiEvaluation(context, taskId, submission.version),
                   ),
                   const SizedBox(height: 10),
-                  // 평가는 앱 안에서 하므로 앱을 닫으면 멈춘다 → 빨간 글씨로 안내 (12-2 "수정 요청"과 같은 색)
+                  // 앱을 닫으면 평가가 멈춘다는 안내
                   Text(
                     '평가가 끝날 때까지 앱을 열어 두세요. 앱을 닫으면 평가가 멈춰요.',
                     textAlign: TextAlign.center,
@@ -929,8 +917,7 @@ class _PostCard extends StatelessWidget {
   }
 }
 
-/// "AI 평가 받기": 바로 14 AI 평가 중으로
-/// 과제 유형(형식)은 따로 고르지 않는다. 업무의 "설명 · 요구사항"에 적힌 내용을 AI가 읽고 파악한다.
+/// "AI 평가 받기" → 14 AI 평가 중
 void _startAiEvaluation(BuildContext context, String taskId, int version) {
   context.push(Routes.evaluate(taskId, version: version));
 }
@@ -1239,7 +1226,7 @@ class _CommentHeader extends StatelessWidget {
   final FeedbackComment comment;
   final List<Widget> badges;
 
-  /// true: 이름 바로 뒤에 배지 (답글의 "작성자"), false: 오른쪽 끝에 배지
+  /// true: 이름 바로 뒤에 배지, false: 오른쪽 끝에 배지
   final bool badgesAfterName;
 
   @override
@@ -1405,7 +1392,7 @@ String _initial(String name) {
   return name.startsWith('팀원 ') ? name.substring(3) : name.substring(0, 1);
 }
 
-/// 파일 이름 뒤 "을/를" (예: 보고서.pdf를). 영어·숫자로 끝나면 읽는 소리로 판단하기 어려워 '를'.
+/// 파일 이름 뒤 "을/를"
 String _objectParticle(String text) {
   if (text.isEmpty) return '를';
   final code = text.codeUnitAt(text.length - 1);
@@ -1413,8 +1400,7 @@ String _objectParticle(String text) {
   return (code - 0xAC00) % 28 == 0 ? '를' : '을';
 }
 
-/// 과제물 올리는 중 진행 창 (12 "과제물 올리기" · "새 버전 올리기"를 누른 뒤)
-/// 파일 이름 + 진행 막대 + 몇 % 올라갔는지 보여 준다.
+/// 과제물 올리는 중 진행 창
 class _UploadProgressDialog extends StatelessWidget {
   const _UploadProgressDialog({required this.fileName, required this.progress});
 

@@ -14,17 +14,9 @@ import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
 
-/// 14 AI 평가 중 (피그마 화면 14, 6번 개편안 "3 AI 평가 중")
-///
-/// 12 "AI 평가 받기"를 누르면 이 화면이 나오고 평가가 바로 시작된다.
-/// - 평가할 파일 / 평가 원칙(무엇으로·어떻게 평가하는지) / 진행 카드(3단계)
-/// - 과제 유형(형식)은 업무 "설명 · 요구사항"에서 AI가 읽는다 (따로 고르지 않음)
-/// - PDF는 이 기기에 없으면 Firebase Storage에서 내려받는다 (앱을 다시 켰거나 팀원이 올린 파일).
-/// - GeminiService.evaluate로 평가하고, 결과를 Firestore에 저장한 뒤 15 AI 평가 결과로 넘어간다.
-/// - 평가 중에는 뒤로 갈 수 없다 (앱 안에서 평가하므로 화면을 나가면 평가가 끊긴다).
-/// - 같은 과제물 버전 + 같은 기준 버전으로 이미 평가했으면 AI를 다시 부르지 않고 그 결과를 보여 준다.
-///
-/// 진행 단계는 실제 진행이 아니라 시간에 맞춰 넘어가는 표시다 (AI는 한 번에 결과를 준다).
+/// 14 AI 평가 중 (피그마 14).
+/// PDF를 가져와 GeminiService.evaluate로 평가하고, 결과를 저장한 뒤 15로 간다.
+/// 같은 과제물 버전 + 같은 기준이면 저장된 결과를 다시 쓴다.
 class EvaluationProgressScreen extends StatefulWidget {
   const EvaluationProgressScreen({super.key, required this.taskId, this.version});
 
@@ -48,7 +40,7 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
   /// 실패했을 때 보여 줄 문장 (null이면 실패 아님)
   String? _error;
 
-  /// "다시 시도"가 의미 있는 실패인지 (예시 과제물처럼 다시 해도 안 되면 false)
+  /// 다시 시도할 의미가 있는 실패인지
   bool _canRetry = true;
 
   static const _steps = ['파일 읽기', '기준별 채점', '근거 정리'];
@@ -81,7 +73,7 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
       return;
     }
 
-    // 같은 파일 + 같은 기준으로 이미 평가했으면 AI를 다시 부르지 않는다 (같은 결과 + 하루 사용량 절약)
+    // 이미 평가한 파일이면 AI를 다시 부르지 않는다
     final criteriaVersion = TeamStore.criteria.value.version;
     final existing = TeamStore.evaluationFor(widget.taskId, submission.version);
     if (existing != null && existing.criteriaVersion == criteriaVersion) {
@@ -96,7 +88,7 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
     });
     _startSteps();
 
-    // 1) PDF 가져오기: 이 기기에 있으면 바로, 없으면 Storage에서 내려받는다 ("파일 읽기" 단계)
+    // 1) PDF 가져오기
     final Uint8List? bytes;
     try {
       bytes = await TeamStore.loadSubmissionFile(submission);
@@ -122,7 +114,7 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
         assignmentType: task.assignmentType,
       );
       if (!mounted) return;
-      // 3) 결과를 Firestore에 저장 (id·시각은 Firestore가 정한다) → 팀원 화면에도 보인다
+      // 3) 결과 저장
       try {
         await TeamStore.addEvaluation(
           widget.taskId,
@@ -161,7 +153,7 @@ class _EvaluationProgressScreenState extends State<EvaluationProgressScreen> {
     });
   }
 
-  /// 진행 단계 표시: 8초마다 한 단계씩, 마지막 단계에서는 결과가 올 때까지 기다린다
+  /// 진행 단계 표시 (8초마다 한 단계)
   void _startSteps() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 8), (_) {

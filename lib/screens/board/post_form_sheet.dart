@@ -9,8 +9,7 @@ import '../../utils/error_message.dart';
 import '../../widgets/widgets.dart';
 import 'board_widgets.dart';
 
-/// 27-1 글쓰기 바텀시트를 연다. 글을 올리면 true.
-/// [initial]: 처음 골라 둘 말머리 (27에서 필터를 골라 둔 상태면 그 말머리, 아니면 이슈)
+/// 27-1 글쓰기 바텀시트를 연다 (올리면 true)
 Future<bool?> showPostFormSheet(BuildContext context, {PostCategory? initial}) {
   return showModalBottomSheet<bool>(
     context: context,
@@ -23,10 +22,7 @@ Future<bool?> showPostFormSheet(BuildContext context, {PostCategory? initial}) {
   );
 }
 
-/// 27-1 글쓰기 (피그마 화면 27-1)
-///
-/// 말머리(이슈·공지) → 제목 → (이슈면) 어떤 업무? → 내용 → 올리기
-/// 이슈는 해결 상태가 남고, 27-2에서 연결된 업무의 담당자를 다시 추천받을 수 있다.
+/// 27-1 글쓰기 (피그마 27-1): 말머리 → 제목 → (이슈면) 업무 → 내용
 class _PostForm extends StatefulWidget {
   const _PostForm({required this.initial});
 

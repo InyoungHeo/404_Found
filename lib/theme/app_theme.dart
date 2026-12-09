@@ -4,11 +4,7 @@ import 'app_colors.dart';
 import 'app_spacing.dart';
 import 'app_text_styles.dart';
 
-/// 앱 전체 테마.
-///
-/// Flutter 기본 위젯(Scaffold, TextField, SnackBar 등)이
-/// 피그마 색·글꼴로 나오도록 한 곳에서 설정한다.
-/// 우리가 직접 만든 공통 부품(lib/widgets)은 AppColors·AppTextStyles를 직접 쓴다.
+/// 앱 전체 테마 (Flutter 기본 위젯을 피그마 색·글꼴로)
 class AppTheme {
   AppTheme._();
 
@@ -43,7 +39,7 @@ class AppTheme {
       ),
       scaffoldBackgroundColor: AppColors.background,
       textTheme: textTheme,
-      // 화면 위쪽 제목 줄 (우리는 대부분 AppTopBar를 쓰지만 기본값도 맞춰 둔다)
+      // 상단 제목 줄 기본값
       appBarTheme: AppBarThemeData(
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,

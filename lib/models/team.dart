@@ -1,9 +1,7 @@
 import 'event.dart';
 import 'model_utils.dart';
 
-/// 팀 (Firestore: teams/{teamId})
-///
-/// 팀 만들기(04), 초대 코드 참여(05), 팀 목록(03), 팀 홈(08)에서 쓴다.
+/// 팀 (teams/{teamId})
 class Team {
   const Team({
     required this.id,
@@ -65,9 +63,7 @@ class Team {
   };
 }
 
-/// 팀 안에서 보이는 팀원 정보 (Firestore: teams/{teamId}/members/{uid})
-///
-/// 담당자 고르기(10), 팀원 선호 역할(25-1), 지표(16~19)에서 쓴다.
+/// 팀원 정보 (teams/{teamId}/members/{uid})
 class TeamMember {
   const TeamMember({
     required this.uid,
@@ -86,13 +82,13 @@ class TeamMember {
   final List<String> tools;
   final DateTime? joinedAt;
 
-  /// 07에서 칠한 매주 반복 시간표 {칸 번호: 일정 이름} (칸 번호 = 요일(0=월) × 24 + 시)
+  /// 07 매주 반복 시간표 {칸 번호: 일정 이름} (칸 번호 = 요일 × 24 + 시)
   final Map<int, String> weeklyCells;
 
   /// 07에서 넣은 시험기간·특정 날짜 (하루 종일 개인 일정)
   final List<Event> periods;
 
-  /// 일정 내용 공개 여부. false면 팀원에게 "내용 비공개"로 보인다. (25 "일정 내용 공개")
+  /// 일정 내용 공개 여부 (false면 "내용 비공개")
   final bool scheduleIsPublic;
 
   /// 아바타에 넣을 첫 글자
@@ -119,15 +115,15 @@ class TeamMember {
   };
 }
 
-// ───────────── 내 일정(07) ↔ Firestore 변환 도우미 ─────────────
-// Firestore에는 숫자 키를 가진 Map을 그대로 저장할 수 없어서, 칸 번호를 글자로 바꿔 저장한다.
+// ───────────── 내 일정(07) ↔ Firestore 변환 ─────────────
+// Firestore는 숫자 키를 못 써서 칸 번호를 글자로 바꿔 저장한다.
 
 /// 시간표 → Firestore 저장용 {'25': '수업', ...}
 Map<String, String> weeklyCellsToMap(Map<int, String> cells) => {
   for (final e in cells.entries) '${e.key}': e.value,
 };
 
-/// Firestore {'25': '수업', ...} → 시간표 {25: '수업', ...}
+/// Firestore {'25': '수업'} → 시간표 {25: '수업'}
 Map<int, String> readWeeklyCells(Object? value) {
   if (value is! Map) return const {};
   final result = <int, String>{};
@@ -138,13 +134,13 @@ Map<int, String> readWeeklyCells(Object? value) {
   return result;
 }
 
-/// 시험기간 목록 → Firestore 저장용 [{title, startAt, endAt}, ...]
+/// 시험기간 목록 → Firestore 저장용
 List<Map<String, dynamic>> periodsToList(List<Event> periods) => [
   for (final p in periods)
     {'title': p.title, 'startAt': p.startAt, 'endAt': p.endAt},
 ];
 
-/// Firestore [{title, startAt, endAt}, ...] → 시험기간 목록 (주인 = ownerId)
+/// Firestore → 시험기간 목록
 List<Event> readPeriods(String ownerId, Object? value) {
   if (value is! List) return const [];
   final result = <Event>[];

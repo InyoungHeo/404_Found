@@ -11,15 +11,7 @@ import '../../theme/app_text_styles.dart';
 import '../../utils/date_utils.dart';
 import '../../widgets/widgets.dart';
 
-/// 15 AI 평가 결과 (피그마 화면 15)
-///
-/// - 남색 머리 카드: 총점(동그라미) / 업무 이름 / 파일·기준 버전·시각 / 지난 버전 대비
-/// - 주요 개선 사항: 개선사항마다 한 줄 요약 (최대 3줄)
-/// - "상세보기" → 15-1 (수정할 부분 · 문제점 · 개선 방향)
-/// - 하단 "확인" → 이전 화면 (과제물 12-2)
-///
-/// 항목별 점수·근거는 화면에 보여주지 않는다. (지표 16·18·19 계산에 쓰여서 Firestore에는 계속 저장)
-/// 총점은 AI가 아니라 코드가 계산한다 (AiEvaluation.totalScore).
+/// 15 AI 평가 결과 (피그마 15). 총점, 개선사항 요약 3줄, 상세보기
 class EvaluationResultScreen extends StatelessWidget {
   const EvaluationResultScreen({super.key, required this.taskId, this.version});
 
@@ -38,11 +30,7 @@ class EvaluationResultScreen extends StatelessWidget {
   }
 }
 
-/// 15-1 AI 평가 상세보기 (피그마 화면 15-1)
-///
-/// - 남색 머리 카드: 총점 / 업무 이름 / 파일·시각 / "총점 77점 / 100점 · AI 추정치"
-/// - 주요 개선사항: 카드마다 "1. 수정할 부분 (쪽)" / 문제점 / 개선 방향
-/// - 고칠 것이 없으면 "주요 개선사항: 없음"
+/// 15-1 AI 평가 상세보기 (피그마 15-1). 수정할 부분 · 문제점 · 개선 방향
 class EvaluationDetailScreen extends StatelessWidget {
   const EvaluationDetailScreen({super.key, required this.taskId, this.version});
 

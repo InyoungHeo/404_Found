@@ -3,8 +3,7 @@ import 'package:teamaplus/data/sample_team_data.dart';
 import 'package:teamaplus/logic/task_logic.dart';
 import 'package:teamaplus/models/models.dart';
 
-/// 업무·일정 계산 규칙 테스트 (logic/task_logic.dart).
-/// 예시 데이터가 피그마 숫자와 같은지도 함께 확인한다. 실행: flutter test
+/// 업무·일정 계산 테스트 (예시 데이터가 피그마 숫자와 같은지)
 void main() {
   final tasks = demoTasks();
   final events = demoEvents();

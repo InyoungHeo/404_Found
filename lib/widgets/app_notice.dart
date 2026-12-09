@@ -13,13 +13,7 @@ enum AppNoticeTone {
   alert,
 }
 
-/// 아이콘 + 한두 줄 문구가 들어간 안내 박스.
-///
-/// 사용 예:
-/// ```dart
-/// const AppNotice('AI가 업무를 추천할 때 참고해요.')
-/// const AppNotice('팀 일정이 팀원 B 일정과 겹쳐요', tone: AppNoticeTone.alert)
-/// ```
+/// 아이콘 + 문구 안내 박스 (예: AppNotice('AI가 참고해요.'))
 class AppNotice extends StatelessWidget {
   const AppNotice(this.text, {super.key, this.tone = AppNoticeTone.info});
 

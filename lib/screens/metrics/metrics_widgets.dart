@@ -83,7 +83,7 @@ class MemberHeader extends StatelessWidget {
   }
 }
 
-/// 업무 점수 한 줄: 업무 이름 / 설명 / 막대 / 점수 / ›  (누르면 15 평가 결과)
+/// 업무 점수 한 줄 (누르면 15 평가 결과)
 class TaskScoreRow extends StatelessWidget {
   const TaskScoreRow({super.key, required this.score});
 

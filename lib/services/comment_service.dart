@@ -3,22 +3,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/submission.dart';
 
-/// 과제물 피드백 댓글 Firestore 연결 (12-1 · 12-2 과제물 화면의 댓글).
-///
-/// Firestore 구조
-/// ```
-/// teams/{teamId}/tasks/{taskId}/comments/{commentId}
-///   authorId, text, submissionVersion(v1·v2…), isChangeRequest(수정 요청),
-///   resolved(해결됨), parentId(답글이면 원래 댓글 id), createdAt(서버 시각)
-/// ```
-/// 화면은 이 서비스를 직접 부르지 않고 TeamStore(addComment·toggleResolved)를 통해 쓴다.
+/// 과제물 피드백 댓글 (tasks/{taskId}/comments)
 class CommentService {
   CommentService._();
 
   static final FirebaseFirestore _db = FirebaseFirestore.instance;
   static final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  /// 그 업무의 댓글 모음 (teams/{teamId}/tasks/{taskId}/comments)
+  /// 그 업무의 댓글 모음
   static CollectionReference<Map<String, dynamic>> _comments(
     String teamId,
     String taskId,
@@ -31,8 +23,7 @@ class CommentService {
         .collection('comments');
   }
 
-  /// 그 업무의 댓글을 실시간으로 받는다 (오래된 순서).
-  /// 팀원이 댓글을 달거나 "해결됨"을 누르면 바로 새 목록이 다시 들어온다.
+  /// 댓글 실시간 구독 (오래된 순)
   static Stream<List<FeedbackComment>> watchComments(
     String teamId,
     String taskId,
@@ -53,8 +44,7 @@ class CommentService {
     });
   }
 
-  /// 댓글 쓰기 (12 댓글 입력칸 "보내기")
-  /// 작성자는 로그인한 나, 시각은 서버 시각으로 적는다.
+  /// 댓글 쓰기
   static Future<void> addComment({
     required String teamId,
     required String taskId,
@@ -88,8 +78,7 @@ class CommentService {
     await _comments(teamId, taskId).doc(commentId).update({'resolved': resolved});
   }
 
-  /// 댓글 삭제 (12-7 "삭제") — 쓴 사람만 (화면에서 막고, 보안 규칙도 막는다)
-  /// 이 댓글에 달린 남의 답글은 지우지 않는다 → 화면에서 "삭제된 댓글이에요" 아래에 남는다.
+  /// 댓글 삭제 (쓴 사람만, 남의 답글은 남김)
   static Future<void> deleteComment({
     required String teamId,
     required String taskId,

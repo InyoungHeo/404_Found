@@ -12,10 +12,7 @@ import '../models/models.dart';
 import '../router/app_router.dart';
 import '../router/routes.dart';
 
-/// 알림 연결
-/// - 휴대폰 푸시(FCM): 알림 권한을 묻고 토큰을 users/{uid}.fcmToken에 저장 → Cloud Function이 이 토큰으로 보낸다
-/// - 앱 안 알림 목록(26, 종 빨간 점): users/{uid}/notifications를 실시간으로 받아 TeamStore.notifications에 넣는다
-///   (Cloud Function이 마감 알림을 보낼 때 여기에도 저장한다. 앱이 켜져 있어도 종에 바로 보인다)
+/// 알림 연결: 휴대폰 푸시(FCM) 토큰 저장 + 알림함(26) 실시간 구독
 class NotificationService {
   NotificationService._();
 
@@ -44,10 +41,10 @@ class NotificationService {
       }
     });
 
-    // 휴대폰 상단 푸시를 눌렀을 때 → 그 팀을 열고 업무 상세(11)로
+    // 푸시를 누르면 그 팀을 열고 11 업무 상세로
     // 1) 앱이 뒤에 켜져 있었을 때
     FirebaseMessaging.onMessageOpenedApp.listen(_openFromPush);
-    // 2) 앱이 꺼져 있다가 푸시로 켜졌을 때: 로그인 전이라 바로 못 간다 → 기억해 두고 03 팀 목록에서 연다
+    // 2) 앱이 꺼져 있었을 때: 기억해 두고 로그인 뒤 03에서 연다
     try {
       final initial = await _messaging.getInitialMessage();
       if (initial != null) _rememberPush(initial);
@@ -86,8 +83,7 @@ class NotificationService {
     _pendingTaskId = ids.$2;
   }
 
-  /// 03 팀 목록 화면이 그려질 때 부른다 (로그인이 끝난 뒤).
-  /// 기억해 둔 푸시가 있으면 그 업무를 연다. 팀 목록이 아직 안 왔으면 도착할 때 연다.
+  /// 03이 그려질 때 기억해 둔 푸시가 있으면 그 업무를 연다
   static void openPendingPush() {
     if (_pendingTeamId == null) return;
     if (_tryPending()) return;
@@ -109,7 +105,7 @@ class NotificationService {
     return true;
   }
 
-  /// 그 팀을 열고 08 팀 홈 위에 11 업무 상세를 띄운다. (로그인 전이거나 내 팀이 아니면 false)
+  /// 그 팀을 열고 11 업무 상세를 띄운다 (못 열면 false)
   static bool _openTask(String teamId, String taskId) {
     if (_auth.currentUser == null) return false;
     final team = TempStore.teamById(teamId);
@@ -135,10 +131,7 @@ class NotificationService {
         return;
       }
 
-      // FCM 토큰 발급
-      // firebase_messaging 17부터 getToken·onTokenRefresh는 "옛 방식" 표시(deprecated)가 붙었지만 지금도 동작한다.
-      // 새 방식(register·onRegistered)은 토큰 대신 설치 ID(FID)를 주고, AndroidManifest 설정과
-      // Cloud Function 보내는 방식까지 같이 바꿔야 해서 마감 전에는 옛 방식을 그대로 쓴다.
+      // FCM 토큰 발급 (옛 방식이지만 지금도 동작)
       // 향후 개선: register()·onRegistered로 바꾸고 함수도 FID로 보내게 수정
       // ignore: deprecated_member_use
       final token = await _messaging.getToken();
@@ -173,9 +166,7 @@ class NotificationService {
   /// 마지막으로 서버에서 받은 알림 목록 (25 설정을 바꾸면 이걸로 다시 거른다)
   static List<AppNotification> _serverInbox = const [];
 
-  /// 서버 알림을 26 알림 목록에 다시 넣는다.
-  /// 25 "팀 변경 · 피드백 알림"을 껐으면 팀원이 보낸 변경 알림(change)은 숨긴다.
-  /// (Firestore에서 지우지는 않아서 다시 켜면 그대로 보인다)
+  /// 서버 알림을 알림함에 넣는다 (팀 변경 알림을 껐으면 숨김)
   static void refreshInbox() {
     final fromServer = TempStore.notifyTeamChanges.value
         ? _serverInbox
@@ -187,7 +178,7 @@ class NotificationService {
     TeamStore.notifications.value = [...fromServer, ...local];
   }
 
-  /// users/{uid}/notifications 최신 50개를 실시간으로 받아 26 알림 목록에 넣는다
+  /// 최신 알림 50개 실시간 구독
   static void _listenInbox(String uid) {
     _inboxSubscription?.cancel();
     _inboxSubscription = _firestore
@@ -211,10 +202,7 @@ class NotificationService {
     );
   }
 
-  /// 팀원 알림함에 "변경" 알림 쓰기 (담당자·마감이 바뀌었을 때, 앱이 직접 저장 — 푸시는 없음)
-  ///
-  /// users/{받는 사람}/notifications 에 저장되면 그 사람 앱의 26 알림·종 빨간 점에 실시간으로 보인다.
-  /// 보안 규칙: 같은 팀 팀원끼리만, 종류는 change만, createdBy는 보낸 사람 본인이어야 저장된다.
+  /// 팀원 알림함에 "변경" 알림 쓰기 (푸시 없음)
   static Future<void> sendChangeNotice({
     required String toUid,
     required String teamId,
@@ -236,8 +224,7 @@ class NotificationService {
     });
   }
 
-  /// 읽음 표시를 Firestore에 저장 (26에서 누르거나 "모두 읽음")
-  /// 앱 안에서 만든 알림('n-')은 Firestore에 없어서 건너뛴다.
+  /// 읽음 표시 저장 ('n-' 알림은 건너뜀)
   static Future<void> markRead(List<String> ids) async {
     final uid = _auth.currentUser?.uid;
     final serverIds = ids.where((id) => !id.startsWith('n-')).toList();
@@ -256,11 +243,7 @@ class NotificationService {
     }
   }
 
-  /// 로그아웃 직전에 부른다: 내 문서(users/{uid})에서 "이 기기" 토큰을 지운다.
-  /// - 한 기기를 여러 계정이 같이 쓸 때, 로그아웃한 사람의 푸시가 다음 사람에게 뜨지 않게 한다.
-  /// - 내 문서의 토큰이 다른 기기 것(나중에 다른 휴대폰으로 로그인함)이면 지우지 않는다.
-  /// - 로그아웃한 뒤에는 권한이 없어서 못 지우니, 꼭 로그아웃 "전에" 부른다.
-  /// - 앱 안 알림 목록(종·26)은 그대로 남는다 → 다시 로그인하면 놓친 알림을 볼 수 있다.
+  /// 로그아웃 전에 이 기기 토큰을 내 문서에서 지운다 (다른 기기 토큰이면 그대로)
   static Future<void> clearMyToken() async {
     final uid = _auth.currentUser?.uid;
     if (uid == null) return;

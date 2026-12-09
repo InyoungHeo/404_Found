@@ -13,11 +13,7 @@ import '../../utils/validators.dart';
 import '../../widgets/widgets.dart';
 import '../../utils/error_message.dart';
 
-/// 04 팀 만들기 (피그마 화면 04)
-///
-/// 팀 이름·과목명·최종 마감일을 넣고 "팀 만들기"를 누르면
-/// 초대 코드 카드가 나타나고, 버튼이 "다음"(→ 06-1 이 팀에서 맡을 역할)으로 바뀐다.
-/// 팀은 Firestore teams/{teamId}에 저장된다 (TeamService.createTeam, 초대 코드 중복 확인 포함).
+/// 04 팀 만들기 (피그마 04). 만들면 초대 코드가 보이고 "다음"으로 06-1에 간다.
 class TeamCreateScreen extends StatefulWidget {
   const TeamCreateScreen({super.key});
 
@@ -149,7 +145,7 @@ class _TeamCreateScreenState extends State<TeamCreateScreen> {
                       onPressed: _saving ? null : _create,
                       expand: true,
                     )
-                  // 다음: 06-1 이 팀에서 맡을 역할 확인 (06-1에서 이 팀을 "지금 보는 팀"으로 정한다)
+                  // 다음: 06-1 이 팀에서 맡을 역할
                   : AppButton(
                       label: '다음',
                       onPressed: () => context.push(Routes.teamRoles(created.id)),

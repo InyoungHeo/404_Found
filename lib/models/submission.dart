@@ -1,9 +1,6 @@
 import 'model_utils.dart';
 
-/// 과제물 파일 한 버전 (Firestore: teams/{teamId}/tasks/{taskId}/submissions/{id})
-///
-/// PDF 원본은 Firebase Storage에 저장하고, 여기에는 파일 정보만 둔다.
-/// 과제물 화면(12)에서 쓴다. 다시 올리면 version이 1씩 늘어난다(v1, v2, v3…).
+/// 과제물 한 버전. PDF는 Storage에, 파일 정보는 여기에 둔다.
 class Submission {
   const Submission({
     required this.id,
@@ -61,9 +58,7 @@ class Submission {
       };
 }
 
-/// 과제물 피드백 댓글 (Firestore: teams/{teamId}/tasks/{taskId}/comments/{id})
-///
-/// 과제물 화면(12-2)에서 댓글처럼 보인다. 수정 요청은 해결/미해결 표시가 있다.
+/// 과제물 피드백 댓글 (수정 요청은 해결 표시가 있음)
 class FeedbackComment {
   const FeedbackComment({
     required this.id,

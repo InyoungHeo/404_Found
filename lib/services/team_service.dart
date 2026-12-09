@@ -9,19 +9,8 @@ import '../data/temp_store.dart';
 import '../models/models.dart';
 import 'schedule_service.dart';
 
-/// 팀 데이터 Firestore 연결 (03 팀 목록, 04 팀 만들기, 05 초대 코드 참여, 06·06-1 역할).
-///
-/// Firestore 구조
-/// ```
-/// teams/{teamId}                팀 정보 (name, course, ownerId, memberIds, inviteCode, finalDueAt, createdAt)
-/// teams/{teamId}/members/{uid}  팀원 정보 (name, preferredRoles, tools, joinedAt,
-///                               weeklyCells·periods·scheduleIsPublic = 07 내 시간표, ScheduleService가 저장)
-/// users/{uid}.preferredRoles    내 기본 선호 역할 (06, 25 "선호 역할 수정")
-/// ```
-///
-/// 화면은 TempStore.myTeams를 보면 된다.
-/// 로그인하면 start()가 "내가 속한 팀"을 실시간으로 받아 TempStore.myTeams에 넣어 준다.
-/// 팀 안의 업무·일정은 TaskService·EventService, 팀원 목록 실시간 구독은 watchMembers (TeamStore가 부른다).
+/// 팀 데이터 (teams/{teamId}, members/{uid}).
+/// 로그인하면 start()가 내 팀 목록을 TempStore.myTeams에 넣어 준다.
 class TeamService {
   TeamService._();
 
@@ -37,8 +26,7 @@ class TeamService {
   static StreamSubscription<User?>? _authSub;
   static StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _teamsSub;
 
-  /// 앱 시작 때 한 번 부른다 (main.dart).
-  /// 로그인하면 내 팀 목록 구독을 시작하고, 로그아웃하면 목록을 비운다.
+  /// 앱 시작 때 한 번 부른다. 로그인하면 내 팀 구독 시작, 로그아웃하면 비움
   static void start() {
     _authSub ??= _auth.authStateChanges().listen((user) {
       _teamsSub?.cancel();
@@ -61,7 +49,7 @@ class TeamService {
                   );
             TempStore.myTeams.value = teams;
           }, onError: (Object e) {
-            // 실패해도 앱이 멈추지 않게 원인만 터미널에 남긴다 (예: 보안 규칙 permission-denied)
+            // 실패해도 앱이 멈추지 않게 원인만 남긴다
             debugPrint('팀 목록 불러오기 오류: $e');
           });
     });
@@ -84,8 +72,7 @@ class TeamService {
 
   // ───────────── 04 팀 만들기 ─────────────
 
-  /// 새 팀을 만든다. 만든 사람이 팀장이 된다.
-  /// 초대 코드는 다른 팀과 겹치지 않을 때까지 새로 뽑는다.
+  /// 새 팀 만들기 (만든 사람이 팀장, 초대 코드는 겹치지 않게)
   static Future<Team> createTeam({
     required String name,
     String? course,
@@ -149,7 +136,7 @@ class TeamService {
     return Team.fromMap(d.id, d.data());
   }
 
-  /// 팀원 이름 목록 {uid: 이름} — 05 팀 정보 카드에 팀장·팀원 이름을 보여 줄 때
+  /// 팀원 이름 목록 {uid: 이름}
   static Future<Map<String, String>> memberNames(String teamId) async {
     final snap = await _teams.doc(teamId).collection('members').get();
     return {
@@ -157,8 +144,7 @@ class TeamService {
     };
   }
 
-  /// 그 팀의 팀원 목록을 실시간으로 받는다 (teams/{teamId}/members).
-  /// 팀원이 참여하거나 역할·07 시간표를 바꾸면 바로 새 목록이 다시 들어온다. (TeamStore.openTeam이 부른다)
+  /// 팀원 목록 실시간 구독
   static Stream<List<TeamMember>> watchMembers(String teamId) {
     return _teams
         .doc(teamId)
@@ -170,7 +156,7 @@ class TeamService {
         );
   }
 
-  /// 팀에 참여한다: memberIds에 나를 넣고, members에 내 정보를 만든다.
+  /// 팀에 참여 (memberIds + members 문서)
   static Future<Team> joinTeam(Team team) async {
     final user = _requireUser();
     final ref = _teams.doc(team.id);
@@ -201,7 +187,7 @@ class TeamService {
 
   // ───────────── 06 · 06-1 역할 ─────────────
 
-  /// 06-1: 이 팀에서 맡을 역할 저장 (teams/{teamId}/members/{uid}.preferredRoles)
+  /// 06-1: 이 팀에서 맡을 역할 저장
   static Future<void> saveTeamRoles(String teamId, List<String> roles) async {
     final user = _requireUser();
     await _teams.doc(teamId).collection('members').doc(user.uid).set({
@@ -210,7 +196,7 @@ class TeamService {
     }, SetOptions(merge: true));
   }
 
-  /// 06 · 25: 내 기본 선호 역할 저장 (users/{uid}.preferredRoles)
+  /// 06 · 25: 기본 선호 역할 저장
   static Future<void> saveMyDefaultRoles(List<String> roles) async {
     final user = _requireUser();
     await _db.collection('users').doc(user.uid).set({
@@ -220,12 +206,8 @@ class TeamService {
 
   // ───────────── 25 팀 나가기 · 팀 삭제 ─────────────
 
-  /// 25 팀 나가기 (팀원만. 팀장은 나갈 수 없고 팀 삭제를 쓴다).
-  /// 아래 4가지를 배치(한 번에)로 처리해서, 중간에 끊겨도 반만 나가지는 일이 없게 한다.
-  /// 1) 내가 맡은 업무 → 담당자 비우기 (화면에는 "미배정", 다른 팀원이 10에서 다시 정함)
-  /// 2) 이 팀에 올린 내 개인 일정 지우기 (팀 일정은 그대로 둔다)
-  /// 3) 내 팀원 문서 지우기 (이 팀에서 고른 역할 · 07 시간표)
-  /// 4) 팀 memberIds에서 나 빼기
+  /// 팀 나가기 (팀원만). 한 번에 처리한다:
+  /// 1) 맡은 업무는 미배정으로 2) 내 개인 일정 삭제 3) 내 팀원 문서 삭제 4) memberIds에서 빼기
   static Future<void> leaveTeam(Team team) async {
     final user = _requireUser();
     if (team.ownerId == user.uid) {
@@ -237,7 +219,7 @@ class TeamService {
         .collection('tasks')
         .where('assigneeId', isEqualTo: user.uid)
         .get();
-    // 내 일정만 가져온 뒤 개인 일정만 고른다 (필드 두 개로 거르면 색인이 필요할 수 있어서)
+    // 내 일정을 가져온 뒤 개인 일정만 고른다
     final myEvents = await ref
         .collection('events')
         .where('ownerId', isEqualTo: user.uid)
@@ -259,8 +241,7 @@ class TeamService {
     _removeFromMyTeams(team.id);
   }
 
-  /// 25 팀 삭제 (팀장만). 앱은 팀 문서 하나만 지운다.
-  /// 팀 아래 업무·팀원·일정·게시판·과제물 PDF는 서버(Cloud Function cleanupDeletedTeam)가 정리한다.
+  /// 팀 삭제 (팀장만). 하위 데이터는 서버(cleanupDeletedTeam)가 정리한다.
   static Future<void> deleteTeam(Team team) async {
     final user = _requireUser();
     if (team.ownerId != user.uid) {

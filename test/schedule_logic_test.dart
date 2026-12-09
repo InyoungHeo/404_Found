@@ -4,7 +4,7 @@ import 'package:teamaplus/logic/schedule_logic.dart';
 import 'package:teamaplus/logic/task_logic.dart';
 import 'package:teamaplus/models/models.dart';
 
-/// 일정 계산 규칙 테스트 (logic/schedule_logic.dart). 실행: flutter test
+/// 일정 계산 테스트
 void main() {
   final events = demoEvents();
   final today = demoToday; // 2026-10-21 (수)

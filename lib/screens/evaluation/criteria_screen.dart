@@ -9,12 +9,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/widgets.dart';
 
-/// 13 평가 기준 설정 (피그마 화면 13)
-///
-/// - 항목마다 비중을 −/+ (5%씩) 로 바꾼다. 합계가 100%여야 저장할 수 있다.
-/// - "항목 직접 추가"로 항목을 더할 수 있다 (직접 추가한 항목은 지울 수 있다).
-/// - 저장하면 새 버전(v3)이 된다. 팀원 누구나 저장할 수 있고, 바뀌면 팀원 모두에게 알림.
-/// 기준은 팀 전체에 하나다. (taskId는 어느 업무에서 들어왔는지만 알려 준다)
+/// 13 평가 기준 설정 (피그마 13, 지금은 사용 안 함)
 class CriteriaScreen extends StatefulWidget {
   const CriteriaScreen({super.key, required this.taskId});
 

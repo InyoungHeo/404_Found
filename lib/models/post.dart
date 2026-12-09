@@ -21,11 +21,7 @@ enum IssueStatus {
   resolved,
 }
 
-/// 팀 게시판 글 하나 (Firestore: teams/{teamId}/posts/{postId})
-///
-/// 08 팀 홈 "팀 게시판" 최근 글, 27 팀 게시판 목록, 27-2 글 상세에서 쓴다.
-/// 말머리는 이슈 · 공지 두 가지. 이슈만 업무 연결(taskId)과 해결 상태(status)가 있고,
-/// 공지는 제목·내용·댓글만 있다.
+/// 팀 게시판 글 (teams/{teamId}/posts). 이슈만 업무 연결과 해결 상태가 있다.
 class Post {
   const Post({
     required this.id,
@@ -90,7 +86,7 @@ class Post {
       };
 }
 
-/// 게시글 댓글 (Firestore: teams/{teamId}/posts/{postId}/comments/{id})
+/// 게시글 댓글
 class PostComment {
   const PostComment({
     required this.id,

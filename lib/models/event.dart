@@ -18,11 +18,7 @@ enum EventRepeat {
   weekly,
 }
 
-/// 일정 (Firestore: teams/{teamId}/events/{eventId})
-///
-/// 디자인 결정(11/8): "바쁨"을 따로 두지 않고 모든 개인 일정을 일정 하나로 다룬다.
-/// 내용 공개 여부는 isPublic으로 정한다.
-/// 일정(20), 일정 상세(21), 일정 추가(22), 온보딩 내 일정(07), 마이페이지(25)에서 쓴다.
+/// 일정 (teams/{teamId}/events). 개인 일정 공개 여부는 isPublic
 class Event {
   const Event({
     required this.id,
@@ -70,7 +66,7 @@ class Event {
     return '내용 비공개';
   }
 
-  /// 바뀐 값만 넣어서 새 일정 객체를 만든다 (반복 일정 날짜 옮기기, 공개 여부 바꾸기 등)
+  /// 바뀐 값만 넣어 새 일정 만들기
   Event copyWith({
     String? id,
     String? title,

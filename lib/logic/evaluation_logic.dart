@@ -1,9 +1,4 @@
-/// AI 평가 · 과제물 피드백 계산 규칙 (12~15).
-///
-/// 총점 계산은 AiEvaluation.totalScore(models/evaluation.dart)에 있고,
-/// 여기에는 화면에 보여 줄 값(점수 글자, 지난 버전 대비, 피드백 수)과
-/// Firebase 연결 전에 쓰는 "예시 평가 만들기"가 있다.
-/// 테스트: test/evaluation_logic_test.dart
+/// AI 평가 화면용 계산 (점수 글자, 지난 버전 대비, 피드백 수).
 library;
 
 import '../models/models.dart';
@@ -12,11 +7,10 @@ import '../models/models.dart';
 String scoreText(double score) =>
     score == score.roundToDouble() ? score.toInt().toString() : score.toStringAsFixed(1);
 
-/// 낮은 점수인지 (15 결과 화면에서 빨간색으로 보여 줌): 10점 만점에 5점 이하
+/// 낮은 점수인지 (10점 만점에 5점 이하)
 bool isLowScore(double score) => score <= 5;
 
-/// 지난 버전 평가 대비 점수 차이 (예: v1 64점 → v2 78점 = +14).
-/// 같은 업무의 이전 버전 평가가 없으면 null.
+/// 지난 버전 대비 점수 차이 (이전 평가가 없으면 null)
 int? scoreDiffFromPrevious(List<AiEvaluation> all, AiEvaluation current) {
   final previous = all
       .where((e) => e.submissionVersion < current.submissionVersion)
@@ -44,12 +38,7 @@ String criteriaKindLabel(CriteriaKind kind) => switch (kind) {
       CriteriaKind.custom => '직접',
     };
 
-/// 예시 평가 만들기 (테스트·예시 데이터용).
-///
-/// 실제 앱의 AI 평가는 GeminiService가 만든다. 이 함수는 test/evaluation_logic_test.dart에서 쓴다.
-///
-/// 규칙: 이전 버전 평가가 있으면 그 점수에서 가장 낮은 항목을 2점 올리고,
-/// 없으면 모든 항목 7점으로 시작한다. 기준이 바뀌었으면 새 기준의 항목·비중을 따른다.
+/// 예시 평가 만들기 (테스트·예시 데이터용, 실제 평가는 GeminiService)
 AiEvaluation makeSampleEvaluation({
   required String id,
   required Criteria criteria,

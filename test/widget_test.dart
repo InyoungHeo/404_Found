@@ -2,11 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:teamaplus/models/models.dart';
 import 'package:teamaplus/theme/app_colors.dart';
 
-/// 기본 테스트.
-///
-/// 화면을 띄우는 테스트는 글꼴을 인터넷에서 받아야 해서 여기서는 하지 않는다.
-/// 계산 규칙(마감 준수율, 점수, 일정 공개 등)을 확인한다.
-/// 실행: flutter test
+/// 기본 계산 테스트 (마감 준수율, 점수, 일정 공개 등)
 void main() {
   test('피그마 색 값이 그대로 들어 있다', () {
     expect(AppColors.primary.toARGB32(), 0xFF0D1B3E);

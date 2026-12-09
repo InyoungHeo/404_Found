@@ -3,13 +3,8 @@ import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 
-/// 오류 안내 문구 — "무엇을 못 했는지" + "왜 그런지 · 어떻게 하면 되는지"
-///
-/// 예전에는 원인과 상관없이 "다시 시도해 주세요"만 보여 줬다.
-/// 이제 오류 종류를 보고 인터넷 문제 · 권한 문제 · 이미 지워짐 · 로그인 풀림 등을 나눠 알려 준다.
-///
-/// 사용 예: `_snack(friendlyError('일정을 저장하지 못했어요.', e));`
-///   → "일정을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요."
+/// 오류 안내 문구: 무엇을 못 했는지 + 원인별 해결 방법
+/// 예: friendlyError('일정을 저장하지 못했어요.', e)
 String friendlyError(String what, Object error) => '$what ${errorReason(error)}';
 
 /// 오류 종류별 이유·해결 방법 한 문장
@@ -19,12 +14,12 @@ String errorReason(Object error) {
     return _network;
   }
 
-  // 로그인 정보가 없을 때 (서비스들이 StateError('로그인이 필요해요')를 던진다)
+  // 로그인 정보가 없을 때
   if (error is StateError && error.message.contains('로그인')) {
     return _login;
   }
 
-  // Firebase(Firestore · Storage · Auth) 오류는 code로 원인을 알 수 있다
+  // Firebase 오류는 code로 원인을 알 수 있다
   if (error is FirebaseException) {
     switch (error.code) {
       case 'unavailable': // Firestore: 서버에 연결 못 함

@@ -4,10 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 
-/// 고를 수 있는 동그란 칩 (피그마 Chip 컴포넌트).
-///
-/// 선호 역할 고르기, 리마인드 D-3·D-1 고르기 등에 쓴다.
-/// 사용 예: `AppChip(label: '데이터 시각화', selected: true, onTap: () {})`
+/// 선택 칩 (예: AppChip(label: '데이터 시각화', selected: true, onTap: () {}))
 class AppChip extends StatelessWidget {
   const AppChip({
     super.key,
@@ -59,17 +56,7 @@ class AppChip extends StatelessWidget {
   }
 }
 
-/// 둘 이상 중 하나를 고르는 막대 (피그마 Segment 컴포넌트).
-///
-/// 업무 목록의 "할 일 / 완료", 일정 추가의 "팀 일정 / 개인 일정" 등에 쓴다.
-/// 사용 예:
-/// ```dart
-/// AppSegmentedControl(
-///   options: const ['할 일 9', '완료 7'],
-///   selectedIndex: _tab,
-///   onChanged: (i) => setState(() => _tab = i),
-/// )
-/// ```
+/// 둘 이상 중 하나를 고르는 막대 (예: 할 일 / 완료)
 class AppSegmentedControl extends StatelessWidget {
   const AppSegmentedControl({
     super.key,

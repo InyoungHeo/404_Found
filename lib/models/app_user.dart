@@ -1,8 +1,6 @@
 import 'model_utils.dart';
 
-/// 로그인한 사용자 (Firestore: users/{uid})
-///
-/// 회원가입(02), 온보딩(06·07), 마이페이지(25)에서 쓰는 정보.
+/// 로그인한 사용자 (users/{uid})
 class AppUser {
   const AppUser({
     required this.uid,
@@ -34,7 +32,7 @@ class AppUser {
   /// 일정 내용 공개 여부. false면 팀원에게 "내용 비공개"로 보인다.
   final bool showEventDetails;
 
-  /// 마감 리마인드 알림 받기 (D-3 · D-1 · 당일, 지연 알림은 이 설정과 상관없이 항상 감)
+  /// 마감 리마인드 받기 (D-3·D-1·당일, 지연 알림은 항상 감)
   final bool remindDeadline;
 
   /// 팀 변경 · 피드백 알림 받기

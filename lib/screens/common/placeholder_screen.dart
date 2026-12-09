@@ -16,18 +16,11 @@ class PlaceholderLink {
   /// 갈 화면 주소 (Routes 값)
   final String path;
 
-  /// true: 지금 화면을 닫고 이동 (뒤로가기로 못 돌아옴, 예: 로그인 → 팀 목록)
-  /// false: 지금 화면 위에 새 화면을 쌓음 (뒤로가기로 돌아옴)
+  /// true: 지금 화면을 닫고 이동, false: 위에 새 화면을 쌓음
   final bool replace;
 }
 
-/// ⚠️ 임시 빈 화면.
-///
-/// 아직 내용을 만들지 않은 화면이 이 모양으로 보인다.
-/// 각 기능 담당자가 화면을 만들 때 이 위젯을 지우고 실제 내용으로 바꾼다.
-/// - 화면 번호·이름 (피그마와 같음)
-/// - 이 화면에서 할 일 설명
-/// - 피그마 흐름대로 이어지는 화면으로 가는 버튼
+/// 아직 만들지 않은 화면 자리 (임시)
 class PlaceholderScreen extends StatelessWidget {
   const PlaceholderScreen({
     super.key,
